@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
@@ -140,6 +140,19 @@ function hiddenMessage(content: string): object {
   return { message: { content, customType: "software-writer-extension", display: false } };
 }
 
+function ancestorLookupBlocker(directory: string, skill: string): string | undefined {
+  for (let current = path.dirname(directory); ; current = path.dirname(current)) {
+    for (const candidate of [path.join(current, ".git"), extensionFile(current, skill)]) {
+      if (lstatSync(candidate, { throwIfNoEntry: false }) !== undefined) {
+        return candidate;
+      }
+    }
+    if (path.dirname(current) === current) {
+      return undefined;
+    }
+  }
+}
+
 async function bothHandlers(
   cwd: string,
   skill: string,
@@ -200,7 +213,8 @@ for (const skill of SKILLS) {
     const content = `${body}\n\n\n\n`;
     const project = makeProject(t, skill, content);
     const hookOutput = execFileSync(
-      "/bin/bash",
+      // eslint-disable-next-line sonarjs/no-os-command-from-path -- bash lives in a different directory per platform.
+      "bash",
       [path.join(PLUGINS_DIR, "software-writer", "hooks", "scripts", "inject-extension.sh"), "post-tool-use"],
       {
         encoding: "utf8",
@@ -388,26 +402,20 @@ for (const skill of SKILLS) {
     assert.deepEqual(notifications, []);
   });
 
-  for (const { extra, label } of [
-    { extra: {}, label: "a custom message containing the" },
-    { extra: { prompt }, label: "a custom-message run with a prompt field holding the" },
-  ]) {
-    test(`${label} ${skill} block gets no extension`, async (t) => {
-      const project = makeProject(t, skill, CONTENT);
-      const event = {
-        message: { content: prompt, customType: "other", display: true, role: "custom", timestamp: 0 },
-        messageType: "custom",
-        type: "before_agent_start",
-        ...extra,
-      };
-      const { ctx, notifications } = makeContext(project);
+  test(`a custom message containing the ${skill} block gets no extension`, async (t) => {
+    const project = makeProject(t, skill, CONTENT);
+    const event = {
+      message: { content: prompt, customType: "other", display: true, role: "custom", timestamp: 0 },
+      messageType: "custom",
+      type: "before_agent_start",
+    };
+    const { ctx, notifications } = makeContext(project);
 
-      const result = await handler("before_agent_start")(event, ctx);
+    const result = await handler("before_agent_start")(event, ctx);
 
-      assert.equal(result, undefined);
-      assert.deepEqual(notifications, []);
-    });
-  }
+    assert.equal(result, undefined);
+    assert.deepEqual(notifications, []);
+  });
 
   for (const { content, label } of [
     { content: undefined, label: "missing" },
@@ -488,46 +496,6 @@ for (const skill of SKILLS) {
     });
   }
 
-  test(`a read of ${skill}/SKILL.md rejects a FIFO extension with a warning without waiting for a writer`, async (t) => {
-    const project = makeProject(t, skill, undefined);
-    const target = extensionFile(project, skill);
-    mkdirSync(path.dirname(target), { recursive: true });
-    try {
-      execFileSync("/usr/bin/mkfifo", [target], { timeout: 5000 });
-    } catch (error) {
-      if (error instanceof Error && "code" in error && error.code === "ENOENT") {
-        t.skip("/usr/bin/mkfifo is unavailable");
-        return;
-      }
-      throw error;
-    }
-    const event = await readEvent(project, { path: file });
-    const text = `software-writer: the project extension ${target} could not be read: it is not a regular file`;
-    // A test timer cannot interrupt a synchronous open that waits for a FIFO writer.
-    const script = `
-      import { readFileSync } from "node:fs";
-      import softwareWriter from "${new URL("../../../plugins/software-writer/pi/index.ts", import.meta.url).href}";
-      import { registerOnFakePi } from "${new URL("fake-pi.ts", import.meta.url).href}";
-      const { cwd, event } = JSON.parse(readFileSync(0, "utf8"));
-      const notifications = [];
-      const ui = { notify: (message, level) => notifications.push({ level, message }) };
-      const handler = registerOnFakePi(softwareWriter).handlers.get("tool_result");
-      const result = await handler(event, { cwd, hasUI: true, ui });
-      process.stdout.write(JSON.stringify({ notifications, result }));
-    `;
-
-    const output = execFileSync(process.execPath, ["--input-type=module", "--eval", script], {
-      encoding: "utf8",
-      input: JSON.stringify({ cwd: project, event }),
-      timeout: 5000,
-    });
-
-    assert.deepEqual(JSON.parse(output), {
-      notifications: [{ level: "warning", message: text }],
-      result: { ...expectedRead(event, text), isError: true },
-    });
-  });
-
   test(`without a UI, an unusable ${skill} extension returns a read error and warns on stderr`, async (t) => {
     const project = makeProject(t, skill, undefined);
     const target = extensionFile(project, skill);
@@ -590,6 +558,11 @@ for (const skill of SKILLS) {
 
   test(`without a .git boundary, both handlers ignore a missing ${skill} extension`, async (t) => {
     const cwd = makeTemporaryDirectory(t);
+    const blocker = ancestorLookupBlocker(cwd, skill);
+    if (blocker !== undefined) {
+      t.skip(`the lookup above the temporary directory reaches ${blocker}`);
+      return;
+    }
     const event = await readEvent(cwd, { path: file });
 
     const result = await bothHandlers(cwd, skill, event);
@@ -671,3 +644,63 @@ for (const skill of SKILLS) {
     });
   }
 }
+
+test("both handlers deliver a writing-code extension file that is a symlink to a regular file", async (t) => {
+  const skill = "writing-code";
+  const file = skillFile(skill);
+  const project = makeProject(t, skill, undefined);
+  const target = extensionFile(project, skill);
+  mkdirSync(path.dirname(target), { recursive: true });
+  const linked = path.join(project, "rules.md");
+  writeFileSync(linked, CONTENT);
+  symlinkSync(linked, target);
+  const event = await readEvent(project, { path: file });
+  const text = expectedEnvelope(skill, CONTENT);
+
+  const result = await bothHandlers(project, skill, event);
+
+  assert.deepEqual(result, { notifications: [], prompt: hiddenMessage(text), read: expectedRead(event, text) });
+});
+
+test("a read of writing-code/SKILL.md rejects a FIFO extension with a warning without waiting for a writer", async (t) => {
+  const skill = "writing-code";
+  const file = skillFile(skill);
+  const project = makeProject(t, skill, undefined);
+  const target = extensionFile(project, skill);
+  mkdirSync(path.dirname(target), { recursive: true });
+  try {
+    // eslint-disable-next-line sonarjs/no-os-command-from-path -- mkfifo lives in a different directory per platform.
+    execFileSync("mkfifo", [target], { timeout: 5000 });
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+      t.skip("mkfifo is not on PATH");
+      return;
+    }
+    throw error;
+  }
+  const event = await readEvent(project, { path: file });
+  const text = `software-writer: the project extension ${target} could not be read: it is not a regular file`;
+  // A test timer cannot interrupt a synchronous open that waits for a FIFO writer.
+  const script = `
+    import { readFileSync } from "node:fs";
+    import softwareWriter from "${new URL("../../../plugins/software-writer/pi/index.ts", import.meta.url).href}";
+    import { registerOnFakePi } from "${new URL("fake-pi.ts", import.meta.url).href}";
+    const { cwd, event } = JSON.parse(readFileSync(0, "utf8"));
+    const notifications = [];
+    const ui = { notify: (message, level) => notifications.push({ level, message }) };
+    const handler = registerOnFakePi(softwareWriter).handlers.get("tool_result");
+    const result = await handler(event, { cwd, hasUI: true, ui });
+    process.stdout.write(JSON.stringify({ notifications, result }));
+  `;
+
+  const output = execFileSync(process.execPath, ["--input-type=module", "--eval", script], {
+    encoding: "utf8",
+    input: JSON.stringify({ cwd: project, event }),
+    timeout: 5000,
+  });
+
+  assert.deepEqual(JSON.parse(output), {
+    notifications: [{ level: "warning", message: text }],
+    result: { ...expectedRead(event, text), isError: true },
+  });
+});

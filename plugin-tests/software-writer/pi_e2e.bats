@@ -2,6 +2,7 @@
 # bats file_tags=software-writer,pi-e2e
 # Drive real pi offline with the scripted model in fixtures/pi/driver.ts.
 # setup_file prepares both layouts once and saves immutable outputs for each test.
+# npm skips ~/.npmrc but installs --offline from the developer's ~/.npm cache.
 bats_require_minimum_version 1.11.0
 
 load 'test_helper/common_setup'
@@ -55,7 +56,7 @@ install_git_layout() {
     with_timeout git -C "${source}" -c user.name=pi-e2e -c user.email=pi-e2e@localhost -c commit.gpgsign=false \
         commit --quiet --no-verify -m "working tree snapshot"
     with_timeout git clone --quiet "${source}" "${layout}"
-    (cd "${layout}" && with_timeout npm install --omit=dev --legacy-peer-deps --offline --no-audit --no-fund)
+    (cd "${layout}" && npm_config_userconfig=/dev/null with_timeout npm install --omit=dev --legacy-peer-deps --offline --no-audit --no-fund)
     with_timeout git -C "${layout}" status --porcelain >"${BATS_FILE_TMPDIR}/git-layout-status"
 }
 
@@ -64,16 +65,22 @@ install_git_layout() {
 install_npm_layout() {
     local pack_dir="${BATS_FILE_TMPDIR}/npm-pack" prefix="${BATS_FILE_TMPDIR}/npm-prefix" packed tarball
     mkdir -p "${pack_dir}" "${prefix}"
-    packed=$(cd "${BATS_FILE_TMPDIR}/git-source" && with_timeout npm pack --offline --json --pack-destination "${pack_dir}")
+    packed=$(cd "${BATS_FILE_TMPDIR}/git-source" && npm_config_userconfig=/dev/null with_timeout npm pack --offline --json --pack-destination "${pack_dir}")
     tarball=$(jq -er '[.[]] | if length == 1 then .[0].filename else error("expected one packed package, got \(length)") end' <<<"${packed}")
-    with_timeout npm install "${pack_dir}/${tarball}" --prefix "${prefix}" --legacy-peer-deps --offline --no-audit --no-fund
+    npm_config_userconfig=/dev/null with_timeout npm install "${pack_dir}/${tarball}" --prefix "${prefix}" --legacy-peer-deps --offline --no-audit --no-fund
 }
 
 # Run one scenario with all four extension files present to expose cross-skill delivery.
-# Args: $1=variant (git|npm), $2=scenario (read|skill), $3=skill, $4=prompt
+# The directory form replaces the extension file of $3 with a directory pi cannot read.
+# Args: $1=variant (git|npm), $2=scenario (read|skill), $3=skill, $4=prompt, $5=extension form (file|directory)
 run_pi_scenario() {
-    local variant="$1" scenario="$2" skill="$3" prompt="$4"
-    local run_dir="${BATS_FILE_TMPDIR}/${variant}-${scenario}-${skill}" package_dir name
+    local variant="$1" scenario="$2" skill="$3" prompt="$4" extension_form="$5"
+    local run_dir package_dir name
+    case "${extension_form}" in
+        file) run_dir="${BATS_FILE_TMPDIR}/${variant}-${scenario}-${skill}" ;;
+        directory) run_dir="${BATS_FILE_TMPDIR}/${variant}-${scenario}-${skill}-directory-extension" ;;
+        *) printf 'pi_e2e.bats: unknown extension form %s\n' "${extension_form}" >&2; return 1 ;;
+    esac
     local CLAUDE_PROJECT_DIR="${run_dir}/project"
     case "${variant}" in
         git) package_dir="${BATS_FILE_TMPDIR}/git-layout" ;;
@@ -85,6 +92,10 @@ run_pi_scenario() {
     for name in "${SKILLS[@]}"; do
         make_extension "${name}" "${MARKER_PREFIX}${name}"
     done
+    if [[ "${extension_form}" == directory ]]; then
+        rm "${CLAUDE_PROJECT_DIR}/.claude/extensions/software-writer/${skill}.md"
+        mkdir "${CLAUDE_PROJECT_DIR}/.claude/extensions/software-writer/${skill}.md"
+    fi
     # Pi also discovers user skills under HOME/.agents/skills.
     export HOME="${run_dir}/home" PI_CODING_AGENT_DIR="${run_dir}/agent"
     mkdir -p "${HOME}" "${PI_CODING_AGENT_DIR}"
@@ -101,7 +112,7 @@ run_pi_scenario() {
     ) || status=$?
     printf '%s\n' "${status}" >"${run_dir}/exit-code"
     if [[ "${status}" != 0 ]]; then
-        printf '%s-%s-%s: pi exited %s\n' "${variant}" "${scenario}" "${skill}" "${status}" >&2
+        printf '%s: pi exited %s\n' "${run_dir##*/}" "${status}" >&2
         cat "${run_dir}/stderr.log" >&2
     fi
 }
@@ -128,12 +139,14 @@ setup_file() {
     local variant skill pid failed=0
     for variant in git npm; do
         for skill in "${SKILLS[@]}"; do
-            run_pi_scenario "${variant}" read "${skill}" "Load the ${skill} skill." &
+            run_pi_scenario "${variant}" read "${skill}" "Load the ${skill} skill." file &
             scenario_pids+=("$!")
-            run_pi_scenario "${variant}" skill "${skill}" "/skill:${skill}" &
+            run_pi_scenario "${variant}" skill "${skill}" "/skill:${skill}" file &
             scenario_pids+=("$!")
         done
     done
+    run_pi_scenario git skill writing-code "/skill:writing-code" directory &
+    scenario_pids+=("$!")
     for pid in "${scenario_pids[@]}"; do
         if ! wait "${pid}"; then
             failed=1
@@ -249,29 +262,30 @@ assert_skill_command_carries_extension() {
     assert_output "true"
 }
 
-# Fail on a nonzero exit or an extension warning in any scenario.
-# Args: $1=variant
-assert_pi_exits_cleanly() {
-    local skill scenario dir
-    for skill in "${SKILLS[@]}"; do
-        for scenario in read skill; do
-            dir="${BATS_FILE_TMPDIR}/$1-${scenario}-${skill}"
-            run cat "${dir}/exit-code"
-            assert_success
-            if [[ "${output}" != "0" ]]; then
-                fail "$1-${scenario}-${skill}: pi exited ${output}; stderr: $(cat "${dir}/stderr.log")"
-            fi
-            run grep -F 'software-writer:' "${dir}/stderr.log"
-            assert_failure 1
-            # Pi can exit 0 after a provider error. Require the scripted model to finish.
-            run jq -r '
-                select(.type == "message_end" and .message.role == "assistant")
-                | .message | .errorMessage // (.content[] | select(.type == "text") | .text)
-            ' "${dir}/stdout.jsonl"
-            assert_success
-            assert_output "done"
-        done
-    done
+# Args: $1=run
+assert_pi_exits_zero() {
+    run cat "${BATS_FILE_TMPDIR}/$1/exit-code"
+    assert_success
+    assert_output "0"
+}
+
+# Pi without a UI writes the extension warning to stderr; stdout.jsonl only carries the model's copy.
+# Args: $1=run
+assert_no_extension_warning_on_stderr() {
+    run cat "${BATS_FILE_TMPDIR}/$1/stderr.log"
+    assert_success
+    refute_output --partial 'software-writer:'
+}
+
+# Pi can exit 0 after a provider error. Require the scripted model to finish.
+# Args: $1=run
+assert_model_finishes_with_done() {
+    run jq -r '
+        select(.type == "message_end" and .message.role == "assistant")
+        | .message | .errorMessage // (.content[] | select(.type == "text") | .text)
+    ' "${BATS_FILE_TMPDIR}/$1/stdout.jsonl"
+    assert_success
+    assert_output "done"
 }
 
 @test "git layout: npm install in the clone leaves the working tree clean" {
@@ -316,8 +330,108 @@ assert_pi_exits_cleanly() {
     assert_skill_command_carries_extension git sweeping-dead-code
 }
 
-@test "git layout: pi exits 0 in every scenario" {
-    assert_pi_exits_cleanly git
+@test "git layout: an extension path that is a directory makes pi warn on stderr" {
+    local project
+    project=$(cd "${BATS_FILE_TMPDIR}/git-skill-writing-code-directory-extension/project" && pwd -P)
+    run cat "${BATS_FILE_TMPDIR}/git-skill-writing-code-directory-extension/stderr.log"
+    assert_success
+    assert_output --partial "software-writer: the project extension ${project}/.claude/extensions/software-writer/writing-code.md could not be read:"
+}
+
+@test "git layout: pi exits 0 in the read writing-code scenario" {
+    assert_pi_exits_zero git-read-writing-code
+}
+
+@test "git layout: pi writes no software-writer warning to stderr in the read writing-code scenario" {
+    assert_no_extension_warning_on_stderr git-read-writing-code
+}
+
+@test "git layout: the scripted model finishes with done in the read writing-code scenario" {
+    assert_model_finishes_with_done git-read-writing-code
+}
+
+@test "git layout: pi exits 0 in the read writing-tests scenario" {
+    assert_pi_exits_zero git-read-writing-tests
+}
+
+@test "git layout: pi writes no software-writer warning to stderr in the read writing-tests scenario" {
+    assert_no_extension_warning_on_stderr git-read-writing-tests
+}
+
+@test "git layout: the scripted model finishes with done in the read writing-tests scenario" {
+    assert_model_finishes_with_done git-read-writing-tests
+}
+
+@test "git layout: pi exits 0 in the read writing-docs scenario" {
+    assert_pi_exits_zero git-read-writing-docs
+}
+
+@test "git layout: pi writes no software-writer warning to stderr in the read writing-docs scenario" {
+    assert_no_extension_warning_on_stderr git-read-writing-docs
+}
+
+@test "git layout: the scripted model finishes with done in the read writing-docs scenario" {
+    assert_model_finishes_with_done git-read-writing-docs
+}
+
+@test "git layout: pi exits 0 in the read sweeping-dead-code scenario" {
+    assert_pi_exits_zero git-read-sweeping-dead-code
+}
+
+@test "git layout: pi writes no software-writer warning to stderr in the read sweeping-dead-code scenario" {
+    assert_no_extension_warning_on_stderr git-read-sweeping-dead-code
+}
+
+@test "git layout: the scripted model finishes with done in the read sweeping-dead-code scenario" {
+    assert_model_finishes_with_done git-read-sweeping-dead-code
+}
+
+@test "git layout: pi exits 0 in the skill writing-code scenario" {
+    assert_pi_exits_zero git-skill-writing-code
+}
+
+@test "git layout: pi writes no software-writer warning to stderr in the skill writing-code scenario" {
+    assert_no_extension_warning_on_stderr git-skill-writing-code
+}
+
+@test "git layout: the scripted model finishes with done in the skill writing-code scenario" {
+    assert_model_finishes_with_done git-skill-writing-code
+}
+
+@test "git layout: pi exits 0 in the skill writing-tests scenario" {
+    assert_pi_exits_zero git-skill-writing-tests
+}
+
+@test "git layout: pi writes no software-writer warning to stderr in the skill writing-tests scenario" {
+    assert_no_extension_warning_on_stderr git-skill-writing-tests
+}
+
+@test "git layout: the scripted model finishes with done in the skill writing-tests scenario" {
+    assert_model_finishes_with_done git-skill-writing-tests
+}
+
+@test "git layout: pi exits 0 in the skill writing-docs scenario" {
+    assert_pi_exits_zero git-skill-writing-docs
+}
+
+@test "git layout: pi writes no software-writer warning to stderr in the skill writing-docs scenario" {
+    assert_no_extension_warning_on_stderr git-skill-writing-docs
+}
+
+@test "git layout: the scripted model finishes with done in the skill writing-docs scenario" {
+    assert_model_finishes_with_done git-skill-writing-docs
+}
+
+@test "git layout: pi exits 0 in the skill sweeping-dead-code scenario" {
+    assert_pi_exits_zero git-skill-sweeping-dead-code
+}
+
+@test "git layout: pi writes no software-writer warning to stderr in the skill sweeping-dead-code scenario" {
+    assert_no_extension_warning_on_stderr git-skill-sweeping-dead-code
+}
+
+@test "git layout: the scripted model finishes with done in the skill sweeping-dead-code scenario" {
+    assert_model_finishes_with_done git-skill-sweeping-dead-code
 }
 
 @test "npm layout: pi lists all five skills in the system prompt" {
@@ -356,6 +470,98 @@ assert_pi_exits_cleanly() {
     assert_skill_command_carries_extension npm sweeping-dead-code
 }
 
-@test "npm layout: pi exits 0 in every scenario" {
-    assert_pi_exits_cleanly npm
+@test "npm layout: pi exits 0 in the read writing-code scenario" {
+    assert_pi_exits_zero npm-read-writing-code
+}
+
+@test "npm layout: pi writes no software-writer warning to stderr in the read writing-code scenario" {
+    assert_no_extension_warning_on_stderr npm-read-writing-code
+}
+
+@test "npm layout: the scripted model finishes with done in the read writing-code scenario" {
+    assert_model_finishes_with_done npm-read-writing-code
+}
+
+@test "npm layout: pi exits 0 in the read writing-tests scenario" {
+    assert_pi_exits_zero npm-read-writing-tests
+}
+
+@test "npm layout: pi writes no software-writer warning to stderr in the read writing-tests scenario" {
+    assert_no_extension_warning_on_stderr npm-read-writing-tests
+}
+
+@test "npm layout: the scripted model finishes with done in the read writing-tests scenario" {
+    assert_model_finishes_with_done npm-read-writing-tests
+}
+
+@test "npm layout: pi exits 0 in the read writing-docs scenario" {
+    assert_pi_exits_zero npm-read-writing-docs
+}
+
+@test "npm layout: pi writes no software-writer warning to stderr in the read writing-docs scenario" {
+    assert_no_extension_warning_on_stderr npm-read-writing-docs
+}
+
+@test "npm layout: the scripted model finishes with done in the read writing-docs scenario" {
+    assert_model_finishes_with_done npm-read-writing-docs
+}
+
+@test "npm layout: pi exits 0 in the read sweeping-dead-code scenario" {
+    assert_pi_exits_zero npm-read-sweeping-dead-code
+}
+
+@test "npm layout: pi writes no software-writer warning to stderr in the read sweeping-dead-code scenario" {
+    assert_no_extension_warning_on_stderr npm-read-sweeping-dead-code
+}
+
+@test "npm layout: the scripted model finishes with done in the read sweeping-dead-code scenario" {
+    assert_model_finishes_with_done npm-read-sweeping-dead-code
+}
+
+@test "npm layout: pi exits 0 in the skill writing-code scenario" {
+    assert_pi_exits_zero npm-skill-writing-code
+}
+
+@test "npm layout: pi writes no software-writer warning to stderr in the skill writing-code scenario" {
+    assert_no_extension_warning_on_stderr npm-skill-writing-code
+}
+
+@test "npm layout: the scripted model finishes with done in the skill writing-code scenario" {
+    assert_model_finishes_with_done npm-skill-writing-code
+}
+
+@test "npm layout: pi exits 0 in the skill writing-tests scenario" {
+    assert_pi_exits_zero npm-skill-writing-tests
+}
+
+@test "npm layout: pi writes no software-writer warning to stderr in the skill writing-tests scenario" {
+    assert_no_extension_warning_on_stderr npm-skill-writing-tests
+}
+
+@test "npm layout: the scripted model finishes with done in the skill writing-tests scenario" {
+    assert_model_finishes_with_done npm-skill-writing-tests
+}
+
+@test "npm layout: pi exits 0 in the skill writing-docs scenario" {
+    assert_pi_exits_zero npm-skill-writing-docs
+}
+
+@test "npm layout: pi writes no software-writer warning to stderr in the skill writing-docs scenario" {
+    assert_no_extension_warning_on_stderr npm-skill-writing-docs
+}
+
+@test "npm layout: the scripted model finishes with done in the skill writing-docs scenario" {
+    assert_model_finishes_with_done npm-skill-writing-docs
+}
+
+@test "npm layout: pi exits 0 in the skill sweeping-dead-code scenario" {
+    assert_pi_exits_zero npm-skill-sweeping-dead-code
+}
+
+@test "npm layout: pi writes no software-writer warning to stderr in the skill sweeping-dead-code scenario" {
+    assert_no_extension_warning_on_stderr npm-skill-sweeping-dead-code
+}
+
+@test "npm layout: the scripted model finishes with done in the skill sweeping-dead-code scenario" {
+    assert_model_finishes_with_done npm-skill-sweeping-dead-code
 }
