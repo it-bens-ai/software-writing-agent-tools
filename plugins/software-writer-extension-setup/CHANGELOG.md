@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.1.0] - 2026-12-17
+
 ### Added
 
 - The skill keeps the project's existing extension directory under `.agents`, `.pi`, or `.claude`. When more than one exists, it lists them, recommends the first in the order `.agents`, `.pi`, `.claude`, and stops without writing until you keep only one.
@@ -14,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - A new setup writes the extension files to `.agents/extensions/software-writer/` instead of `.claude/extensions/software-writer/`.
+- On Claude Code, the plugin requires `software-writer` 4.1.0 or newer, because `software-writer` 4.0.0 reads only `.claude/extensions/software-writer/`.
 - The README follows the Purpose / Public API / Contracts / Quirks / Tests shape and gains a Tests section. It points to the root README for the install commands, the invocation per host, and the pi floor.
 
 ## [4.0.0] - 2026-12-17

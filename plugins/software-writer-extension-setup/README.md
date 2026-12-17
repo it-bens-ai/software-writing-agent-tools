@@ -40,7 +40,7 @@ Re-sync mode runs when extension files already exist. The skill diffs every clai
 
 ### Compatibility with software-writer
 
-**Handled.** The setup writes content that the installed `software-writer` reads the same way, and it confirms delivery after writing. On Claude Code, `.claude-plugin/plugin.json` declares `software-writer` as a dependency with the minimum supported version as its range, currently `>=4.0.0`. Raise that range whenever the setup writes content that an older `software-writer` reads differently or ignores.
+**Handled.** The setup writes content that the installed `software-writer` reads the same way, and it confirms delivery after writing. On Claude Code, `.claude-plugin/plugin.json` declares `software-writer` as a dependency with the minimum supported version as its range, currently `>=4.1.0`. Raise that range whenever the setup writes content that an older `software-writer` reads differently or ignores.
 
 - Claude Code: installing this plugin also installs `software-writer`. The skill invokes an extended `software-writer` skill and checks that a `<project_extension>` block for it appears.
 - pi: the skill checks `pi --version` against the pi floor in the root README's [Requirements](../../README.md#requirements). It also checks that `pi list` shows the package. It then asks you to run `/skill:<one extended skill>` in a new session and to confirm the block.

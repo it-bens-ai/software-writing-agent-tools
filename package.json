@@ -1,6 +1,6 @@
 {
   "name": "@it-bens-ai/software-writing-agent-tools",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "description": "Skills for pi that write code, tests and documentation and sweep a scope for dead code (writing-code, writing-tests, writing-docs, sweeping-dead-code), a pi extension that delivers each project's extension files to them, and the skill that sets up a project's extension files.",
   "type": "module",
   "license": "MIT",
