@@ -51,6 +51,31 @@ setup() {
 }
 
 # bats test_tags=gating
+@test "post-tool-use: ignores a whitespace-only extension file" {
+    make_extension "writing-tests" $' \t\n  \r\n'
+    run_post_tool_use "software-writer:writing-tests"
+    assert_success
+    assert_output ""
+}
+
+# bats test_tags=gating
+@test "user-prompt: ignores a whitespace-only extension file" {
+    make_extension "writing-code" $'\n\n\t'
+    run_user_prompt "/software-writer:writing-code"
+    assert_success
+    assert_output ""
+}
+
+# bats test_tags=gating
+@test "post-tool-use: ignores a zero-byte extension file" {
+    mkdir -p "${CLAUDE_PROJECT_DIR}/.claude/extensions/software-writer"
+    : > "${CLAUDE_PROJECT_DIR}/.claude/extensions/software-writer/writing-docs.md"
+    run_post_tool_use "software-writer:writing-docs"
+    assert_success
+    assert_output ""
+}
+
+# bats test_tags=gating
 @test "user-prompt: ignores slash command with trailing characters in skill name" {
     make_extension "writing-tests" "## Post-Step-2"
     run_user_prompt "/software-writer:writing-testsx"
@@ -206,6 +231,14 @@ Run the project's dead-code target only."
     assert_output ""
 }
 
+# bats test_tags=codex
+@test "self-gates silently without jq when CLAUDE_PROJECT_DIR is unset (Codex)" {
+    mkdir -p "${BATS_TEST_TMPDIR}/empty-bin"
+    run env -u CLAUDE_PROJECT_DIR PATH="${BATS_TEST_TMPDIR}/empty-bin" /bin/bash "$SCRIPT" user-prompt </dev/null
+    assert_success
+    assert_output ""
+}
+
 # =============================================================================
 # FAILURE TESTS - loud failures (non-zero exit, stderr message)
 # =============================================================================
@@ -225,10 +258,19 @@ Run the project's dead-code target only."
 }
 
 # bats test_tags=failure
+@test "fails naming jq when jq is not on PATH" {
+    mkdir -p "${BATS_TEST_TMPDIR}/empty-bin"
+    run env PATH="${BATS_TEST_TMPDIR}/empty-bin" /bin/bash "$SCRIPT" post-tool-use </dev/null
+    assert_failure 1
+    assert_output "inject-extension: jq is not on PATH; install jq to deliver software-writer extensions"
+}
+
+# bats test_tags=failure
 @test "fails on malformed stdin JSON" {
     run bash -c 'printf "%s" "not json {" | bash "$1" post-tool-use 2>&1' _ "$SCRIPT"
     assert_failure
-    assert_output --partial "JSON"
+    assert_output --partial "stdin is not valid JSON"
+    assert_output --partial "jq: parse error"
 }
 
 # bats test_tags=failure

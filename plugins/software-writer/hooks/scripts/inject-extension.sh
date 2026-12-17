@@ -17,10 +17,12 @@ esac
 # is running this hook; self-gate silently rather than failing the turn.
 [[ -n "${CLAUDE_PROJECT_DIR:-}" ]] || exit 0
 
+command -v jq >/dev/null || fail "jq is not on PATH; install jq to deliver software-writer extensions"
+
 INPUT=$(cat)
 
 if [[ "$MODE" == "post-tool-use" ]]; then
-    if ! FIELD=$(printf '%s' "$INPUT" | jq -r '.tool_input.skill // empty' 2>/dev/null); then
+    if ! FIELD=$(printf '%s' "$INPUT" | jq -r '.tool_input.skill // empty'); then
         fail "stdin is not valid JSON"
     fi
     case "$FIELD" in
@@ -32,7 +34,7 @@ if [[ "$MODE" == "post-tool-use" ]]; then
     POSITION="after-skill-body"
     TIMING="You are about to execute that skill's workflow; apply this content through the mechanisms its body defines."
 else
-    if ! FIELD=$(printf '%s' "$INPUT" | jq -r '.prompt // empty' 2>/dev/null); then
+    if ! FIELD=$(printf '%s' "$INPUT" | jq -r '.prompt // empty'); then
         fail "stdin is not valid JSON"
     fi
     if [[ "$FIELD" =~ ^/software-writer:(writing-code|writing-tests|writing-docs|sweeping-dead-code)([[:space:]]|$) ]]; then
@@ -52,6 +54,8 @@ EXTENSION_FILE="${CLAUDE_PROJECT_DIR}/.claude/extensions/software-writer/${SKILL
 [[ -r "$EXTENSION_FILE" ]] || fail "extension file exists but is not readable: ${EXTENSION_FILE}"
 
 CONTENT=$(cat -- "$EXTENSION_FILE")
+# A whitespace-only file delivers nothing, as the pi extension does.
+[[ -n "${CONTENT//[[:space:]]/}" ]] || exit 0
 
 ENVELOPE="<project_extension skill=\"software-writer:${SKILL}\" position=\"${POSITION}\">
 <handling_instructions>

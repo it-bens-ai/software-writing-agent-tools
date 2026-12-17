@@ -22,7 +22,7 @@ One file per skill in the project, holding everything that skill's extension con
 .claude/extensions/software-writer/sweeping-dead-code.md
 ```
 
-Only sections with entries appear; a skill with nothing to add gets no file. The file's existence is the opt-in: delivery activates per skill exactly when its file exists. On pi, a file that holds only whitespace delivers nothing.
+Only sections with entries appear; a skill with nothing to add gets no file. The file's existence is the opt-in: delivery activates per skill only when its file exists. On Claude Code and pi, a file that holds only whitespace delivers nothing.
 
 ```markdown
 ## Named-value assignments
@@ -44,7 +44,7 @@ The `software-writer-extension-setup` plugin explores the codebase and writes th
 
 ## Delivery
 
-**Claude Code.** The plugin ships its own delivery: a `PostToolUse` hook (Skill tool invocations) and a `UserPromptSubmit` hook (slash invocations) run `hooks/scripts/inject-extension.sh`, which stays silent unless one of the four skills is invoked and the project has a matching extension file. Projects carry no delivery configuration.
+**Claude Code.** The plugin ships its own delivery: a `PostToolUse` hook (Skill tool invocations) and a `UserPromptSubmit` hook (slash invocations) run `hooks/scripts/inject-extension.sh`, which stays silent unless one of the four skills is invoked and the project has a matching extension file that holds more than whitespace. If `jq` is not on the path, the script fails on every prompt and every skill invocation and names `jq` in its error. Projects carry no delivery configuration.
 
 The script wraps the file content in a structural envelope that states what the block is, which skill it belongs to, and whether that skill's body is loaded yet:
 

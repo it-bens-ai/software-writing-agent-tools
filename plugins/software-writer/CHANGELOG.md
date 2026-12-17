@@ -25,6 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `human-author` dependency and the dispatch to `human-author:ai-slop-writing-fixer`.
 - The Codex custom-agent prerequisite.
 
+### Fixed
+
+- The extension-delivery hook wrapped an extension file that holds only whitespace in an envelope and delivered it. It now delivers nothing, as the pi extension does.
+- Without `jq` on the path, the extension-delivery hook failed with "stdin is not valid JSON". It now fails with "jq is not on PATH; install jq to deliver software-writer extensions".
+
 ## [3.2.2] - 2026-12-16
 
 ### Fixed
