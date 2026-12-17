@@ -28,6 +28,9 @@ digraph sweeping_dead_code {
     "Step 4: Run installed tools read-only" [shape=box];
     "Step 5: Collect evidence and classify" [shape=box];
     "Step 6: Refute dead and test-only candidates" [shape=box];
+    "Subagent tool available?" [shape=diamond];
+    "Refute each batch in a fresh subagent" [shape=box];
+    "Refute in the session and mark the rows not independent" [shape=box];
     "Refutation changed the evidence?" [shape=diamond];
     "Step 7: Check coverage" [shape=box];
     "Every row classified with evidence and required refutation?" [shape=diamond];
@@ -38,7 +41,11 @@ digraph sweeping_dead_code {
     "Scope stated?" -> "Step 2: Detect stacks and load references" [label="yes"];
     "Scope stated?" -> "Ask for the scope" [label="no"];
     "Ask for the scope" -> "Step 2: Detect stacks and load references";
-    "Step 2: Detect stacks and load references" -> "Step 3: Enumerate definitions into the ledger" -> "Step 4: Run installed tools read-only" -> "Step 5: Collect evidence and classify" -> "Step 6: Refute dead and test-only candidates" -> "Refutation changed the evidence?";
+    "Step 2: Detect stacks and load references" -> "Step 3: Enumerate definitions into the ledger" -> "Step 4: Run installed tools read-only" -> "Step 5: Collect evidence and classify" -> "Step 6: Refute dead and test-only candidates" -> "Subagent tool available?";
+    "Subagent tool available?" -> "Refute each batch in a fresh subagent" [label="yes"];
+    "Subagent tool available?" -> "Refute in the session and mark the rows not independent" [label="no"];
+    "Refute each batch in a fresh subagent" -> "Refutation changed the evidence?";
+    "Refute in the session and mark the rows not independent" -> "Refutation changed the evidence?";
     "Refutation changed the evidence?" -> "Step 5: Collect evidence and classify" [label="yes: correct evidence, clear classes, re-mark"];
     "Refutation changed the evidence?" -> "Step 7: Check coverage" [label="no"];
     "Step 7: Check coverage" -> "Every row classified with evidence and required refutation?";
