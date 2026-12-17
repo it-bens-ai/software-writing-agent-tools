@@ -3,10 +3,12 @@
 # ===================================================================
 # Reads .github/file-sync.manifest: one "<source> <copy>" pair per line,
 # paths relative to the repo root. Check mode reports drift; --fix copies
-# the source over every drifted or missing copy.
+# the source over every drifted or missing copy. A copy path that exists
+# but is not a regular file is reported in both modes and never removed.
 #
 # Usage: validate-file-sync.sh [--fix] [--root DIR]
-# Exit:  0 in sync (or fixed), 1 drift or missing copy, 2 usage or input error
+# Exit:  0 in sync (or fixed), 1 drift, missing copy, or copy path that is
+#        not a regular file, 2 usage or input error
 
 set -euo pipefail
 
@@ -87,6 +89,16 @@ while IFS= read -r line || [[ -n "$line" ]]; do
     if [[ ! -f "$source_path" ]]; then
         echo "error: ${manifest}:${line_no}: source not found: ${source_rel}" >&2
         exit 2
+    fi
+
+    if [[ -e "$copy_path" && ! -f "$copy_path" ]]; then
+        if [[ $fix -eq 1 ]]; then
+            echo "error: cannot fix ${copy_rel}: not a regular file; remove it, then rerun --fix" >&2
+        else
+            echo "NOT_FILE ${copy_rel} is not a regular file; remove it, then run --fix"
+        fi
+        drift=1
+        continue
     fi
 
     if [[ -f "$copy_path" ]] && cmp -s "$source_path" "$copy_path"; then
