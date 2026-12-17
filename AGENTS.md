@@ -1,29 +1,23 @@
-# Software Writing Agent Tools: Agent Guide
-
-This file routes tasks to files and lists the rules for working in the repository.
-
-## Documentation
-
-| Topic | File |
-|---|---|
-| Pitch, requirements, install commands | `README.md` |
-| Hosts, layout, tests, CI | `docs/development.md` |
-| Versions, checklist, npm publishing | `docs/releasing.md` |
-| Writer navigation and editing rules | `plugins/software-writer/AGENTS.md` |
-| Writer behavior and pi support | `plugins/software-writer/README.md` |
-| Extension files, delivery, and named values | `plugins/software-writer/EXTENSION.md` |
-| Setup navigation and editing rules | `plugins/software-writer-extension-setup/AGENTS.md` |
-| Setup behavior per host | `plugins/software-writer-extension-setup/README.md` |
-| Released changes | `plugins/*/CHANGELOG.md` |
+# software-writing-agent-tools: agent notes
 
 Plugin changes start at the plugin's `AGENTS.md`.
 
-## Rules
+## Before editing
 
-- Do not `git add` or commit until asked. Commit messages use conventional-commit format.
-- Run the checks in `docs/development.md` §Testing before asking for review.
-- Update all versions and both changelogs together for a release (`docs/releasing.md` §Version bumps).
-- Every host shares `.claude/extensions/software-writer/<skill>.md`. If it changes, update `plugins/software-writer/hooks/scripts/inject-extension.sh`, `plugins/software-writer/pi/index.ts`, the setup skill, and `plugins/software-writer/EXTENSION.md` §Delivery.
-- Never edit a copy listed in `.github/file-sync.manifest` directly. Edit its `templates/` source, then run `.github/scripts/validate-file-sync.sh --fix` (`docs/development.md` §Repository layout).
-- The Codex and pi commands in `docs/development.md` §Local validation alter the user's Codex and pi configuration. Run them only when the task is to install locally.
-- When changing `files` or `pi` in `package.json`, update `docs/development.md` §Hosts.
+- Never edit a copy listed in `.github/file-sync.manifest`; edit its `templates/` source and run `.github/scripts/validate-file-sync.sh --fix` (docs/development.md §Repository layout)
+- A change to the extension file path `.claude/extensions/software-writer/<skill>.md` or its lookup updates every host's delivery in the same change (plugins/software-writer/README.md §Extension delivery)
+- A release sets every version and adds both changelog entries in one change (docs/releasing.md §Version bumps)
+- Run every check before asking for review (docs/development.md §Testing)
+- Stage and commit only when the user asks; messages use conventional-commit format (docs/development.md §Commits)
+- Run the Codex and pi commands that alter the user's configuration only when the task is a local install (docs/development.md §Local validation)
+- A change to `files` or `pi` in `package.json` updates the hosts section (docs/development.md §Hosts)
+
+## Navigation
+
+- `README.md`: pitch, requirements, install commands, usage
+- `docs/development.md`: hosts, repository layout, commits, tests, CI, local validation
+- `docs/releasing.md`: version bumps, pre-release checklist, npm publishing
+- `plugins/software-writer/`: writer skills, hooks, and pi extension
+- `plugins/software-writer/EXTENSION.md`: extension contract and recognized named values
+- `plugins/software-writer-extension-setup/`: setup skill
+- `plugins/*/CHANGELOG.md`: released changes per plugin
