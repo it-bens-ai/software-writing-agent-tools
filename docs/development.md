@@ -30,7 +30,7 @@ plugins/software-writer/hooks/              # hooks.json and scripts/inject-exte
 plugins/software-writer/pi/                 # pi extension (TypeScript)
 plugins/software-writer-extension-setup/    # Setup skill and host manifests
 templates/                                  # Shared skill reference sources
-plugin-tests/repo/                          # File sync tests
+plugin-tests/repo/                          # BATS suites for the scripts in .github/scripts/
 plugin-tests/software-writer/               # BATS suites for the hooks and pi
 plugin-tests/software-writer/pi/            # Node tests for the pi extension
 plugin-tests/software-writer/fixtures/pi/   # Scripted model for the pi end-to-end suite
@@ -76,7 +76,9 @@ find plugins plugin-tests .github/scripts -type f \( -name '*.sh' -o -name '*.ba
 claude plugin validate .
 ```
 
-`npm test` runs `plugin-tests/software-writer/pi/*.test.ts`. The tests register the extension's event handlers with `plugin-tests/software-writer/pi/fake-pi.ts` and use pi's own read tool. BATS tests the Claude Code hooks in `plugin-tests/software-writer/inject_extension.bats` and the sync script in `plugin-tests/repo/validate-file-sync.bats`.
+`npm test` runs `plugin-tests/software-writer/pi/*.test.ts`. The tests register the extension's event handlers with `plugin-tests/software-writer/pi/fake-pi.ts` and use pi's own read tool.
+
+BATS tests the Claude Code hooks in `plugin-tests/software-writer/inject_extension.bats`. The suites in `plugin-tests/repo/` test the sync script (`validate-file-sync.bats`), the version check (`check-versions.bats`), and the BATS installer (`setup-bats.bats`).
 
 `plugin-tests/software-writer/pi_e2e.bats` runs `node_modules/.bin/pi` offline with the scripted model in `plugin-tests/software-writer/fixtures/pi/driver.ts`. It tests a clone of the working tree for Git installs and a packed tarball for npm installs. For each install, it checks that pi lists all five skills.
 

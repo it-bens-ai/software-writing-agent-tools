@@ -176,6 +176,11 @@ for (const skill of SKILLS) {
     { label: "a relative path", readPath: (project: string) => path.relative(project, file) },
     { label: "an @-prefixed path", readPath: () => `@${file}` },
     { label: "a file URL", readPath: () => pathToFileURL(file).href },
+    {
+      label: "a file URL with a percent-encoded hyphen",
+      readPath: () =>
+        `${pathToFileURL(path.join(PLUGINS_DIR, "software-writer")).href}/skills/${skill.replace("-", "%2D")}/SKILL.md`,
+    },
     { label: "a ~ path", readPath: () => `~/${path.relative(homedir(), file)}` },
   ]) {
     test(`a read of ${skill}/SKILL.md by ${label} keeps structured content with one appended envelope`, async (t) => {
