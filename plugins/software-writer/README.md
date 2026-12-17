@@ -97,12 +97,7 @@ Every `dead` and `test-only` row goes through a refutation before the report lis
 
 ### Extension delivery
 
-**Handled.** Every host reads the skill's file from the project's extension directory, `<root>/extensions/software-writer/<skill>.md`, by the route `EXTENSION.md` §Delivery describes. `EXTENSION.md` §Extension Files says which root supplies the files. A change to that path, the root order, or the lookup lands in one change in these files:
-
-- `hooks/scripts/inject-extension.sh`, `hooks/hooks.json`, `pi/index.ts`, and `.claude-plugin/plugin.json`
-- `EXTENSION.md` §Extension Files and §Delivery
-- the setup skill and the setup plugin's README
-- the root `AGENTS.md` and `.github/ISSUE_TEMPLATE/hook_issue.yml`
+**Handled.** Every host reads the skill's file from the project's extension directory, `<root>/extensions/software-writer/<skill>.md`, by the route `EXTENSION.md` §Delivery describes. `EXTENSION.md` §Extension Files says which root supplies the files. A change to that path, the root order, or the lookup updates, in the same change, every file in the repository that names `extensions/software-writer` or the root order.
 
 Delivery details:
 

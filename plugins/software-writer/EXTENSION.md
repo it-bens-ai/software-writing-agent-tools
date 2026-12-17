@@ -22,7 +22,7 @@ One file per skill in the project, holding everything that skill's extension con
 .agents/extensions/software-writer/sweeping-dead-code.md
 ```
 
-The first root in the order `.agents`, `.pi`, `.claude` whose `extensions/software-writer/` directory exists supplies the files for all four skills. Files under the other roots are not read, even for a skill the chosen directory has no file for. When more than one root has the directory, Claude Code and pi warn on every invocation of the four skills and name each directory found. The setup skill writes to `.agents`.
+The first root in the order `.agents`, `.pi`, `.claude` whose `extensions/software-writer/` directory exists supplies the files for all four skills. Files under the other roots are not read, even for a skill the chosen directory has no file for.
 
 Only sections with entries appear, and a skill with nothing to add gets no file. The file's existence is the opt-in, so delivery activates per skill only when its file exists. On Claude Code and pi, a missing file or one that holds only whitespace delivers nothing. It raises no warning unless several roots have an extension directory.
 
@@ -50,7 +50,7 @@ Failures and uncovered cases are listed in the plugin's [README](./README.md#ext
 
 ### Claude Code
 
-The plugin ships its own delivery, so projects carry no delivery configuration. A `PostToolUse` hook (Skill tool invocations) and a `UserPromptSubmit` hook (slash invocations) run `hooks/scripts/inject-extension.sh`. The script stays silent unless one of the four skills is invoked and the project has an extension directory under `CLAUDE_PROJECT_DIR`. It delivers the skill's file from that directory when the file holds more than whitespace. It shows the warning about several extension directories as the hook's `systemMessage`, or on stderr after the error when the extension file cannot be read.
+The plugin ships its own delivery, so projects carry no delivery configuration. A `PostToolUse` hook (Skill tool invocations) and a `UserPromptSubmit` hook (slash invocations) run `hooks/scripts/inject-extension.sh`. The script delivers nothing unless one of the four skills is invoked. It delivers the skill's file from the extension directory under `CLAUDE_PROJECT_DIR` when the file holds more than whitespace. The README's §Extension delivery says when it warns or fails.
 
 The script wraps the file content in a structural envelope. The envelope states what the block is, which skill it belongs to, and whether that skill's body is loaded yet:
 

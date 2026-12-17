@@ -32,9 +32,11 @@ digraph setting_up {
     "Step 3: Diff extension files against findings" [shape=box];
     "Step 4: Draft per-skill extension proposals" [shape=box];
     "Step 5: Refine conversationally" [shape=box];
+    "Several extension directories?" [shape=diamond];
+    "Add the merges and the deletions to the plan" [shape=box];
     "User approves the plan?" [shape=diamond];
     "Step 6: Write extension files" [shape=box];
-    "Delete the planned directories" [shape=box];
+    "Delete the planned directories and emptied extensions/ directories" [shape=box];
     "Plan keeps another extension directory?" [shape=diamond];
     "Tell the user that Claude Code and pi warn until it is removed" [shape=box];
     "Step 7: Provision host delivery" [shape=box];
@@ -69,10 +71,13 @@ digraph setting_up {
     "Step 2: Explore the codebase" -> "Step 4: Draft per-skill extension proposals" [label="fresh"];
     "Step 2: Explore the codebase" -> "Step 3: Diff extension files against findings" [label="re-sync"];
     "Step 3: Diff extension files against findings" -> "Step 4: Draft per-skill extension proposals";
-    "Step 4: Draft per-skill extension proposals" -> "Step 5: Refine conversationally" -> "User approves the plan?";
+    "Step 4: Draft per-skill extension proposals" -> "Step 5: Refine conversationally" -> "Several extension directories?";
+    "Several extension directories?" -> "Add the merges and the deletions to the plan" [label="yes"];
+    "Several extension directories?" -> "User approves the plan?" [label="no"];
+    "Add the merges and the deletions to the plan" -> "User approves the plan?";
     "User approves the plan?" -> "Step 5: Refine conversationally" [label="no — amend or drop"];
     "User approves the plan?" -> "Step 6: Write extension files" [label="yes"];
-    "Step 6: Write extension files" -> "Delete the planned directories" -> "Plan keeps another extension directory?";
+    "Step 6: Write extension files" -> "Delete the planned directories and emptied extensions/ directories" -> "Plan keeps another extension directory?";
     "Plan keeps another extension directory?" -> "Tell the user that Claude Code and pi warn until it is removed" [label="yes"];
     "Plan keeps another extension directory?" -> "Step 7: Provision host delivery" [label="no"];
     "Tell the user that Claude Code and pi warn until it is removed" -> "Step 7: Provision host delivery";
@@ -151,7 +156,7 @@ Work one skill family at a time, in the order tests → code → docs → dead c
 
 Translate free-form intent into named values or Pre/Post-Step sections before writing. Loop until the user approves each family's section; on rejection, amend or drop and re-present.
 
-When Step 1 found several extension directories, add to the plan the files to merge into the extension directory and the deletion of every other extension directory. The user may keep a directory out of the deletion only when it comes after the extension directory in the order of Step 1.
+When Step 1 found several extension directories, add to the plan the files to merge into the extension directory and the deletion of every other extension directory. For each deletion, list every file it removes and mark the files that are not merged. The user may keep a directory out of the deletion only when it comes after the extension directory in the order of Step 1.
 
 ### Step 6: Write extension files
 

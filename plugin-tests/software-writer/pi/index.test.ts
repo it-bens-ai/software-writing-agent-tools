@@ -968,3 +968,18 @@ test("both handlers leave an unsearchable lower extension directory out of the w
     chmodSync(blocked, 0o700);
   }
 });
+
+test("both handlers search past a higher root that is a symlink to a directory without an extension directory", async (t) => {
+  const skill = "writing-code";
+  const project = makeProject(t, skill, undefined);
+  const shared = path.join(project, "shared");
+  mkdirSync(shared);
+  symlinkSync(shared, path.join(project, ".pi"));
+  writeExtension(project, skill, CONTENT, ".claude");
+  const event = await readEvent(project, { path: skillFile(skill) });
+  const text = expectedEnvelope(skill, CONTENT);
+
+  const result = await bothHandlers(project, skill, event);
+
+  assert.deepEqual(result, { notifications: [], prompt: hiddenMessage(text), read: expectedRead(event, text) });
+});
