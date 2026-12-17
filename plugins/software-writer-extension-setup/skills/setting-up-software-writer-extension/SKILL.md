@@ -26,20 +26,18 @@ digraph setting_up {
     "Extension directories present?" [shape=diamond];
     "Use .agents/extensions/software-writer/" [shape=box];
     "Use the existing directory" [shape=box];
-    "Ask which directory to use and which files to merge into it" [shape=box];
+    "List the paths, recommend the first directory, and ask the user to keep only one" [shape=box];
+    "Stop until the user resolves the extension directories" [shape=octagon, style=filled, fillcolor=red];
     "Extension files present?" [shape=diamond];
     "Step 2: Explore the codebase" [shape=box];
     "Step 3: Diff extension files against findings" [shape=box];
     "Step 4: Draft per-skill extension proposals" [shape=box];
     "Step 5: Refine conversationally" [shape=box];
-    "Several extension directories?" [shape=diamond];
-    "Add the merges and the deletions to the plan" [shape=box];
     "User approves the plan?" [shape=diamond];
     "Step 6: Write extension files" [shape=box];
-    "Delete the planned directories and emptied extensions/ directories" [shape=box];
     "Step 7: Provision host delivery" [shape=box];
     "Step 8: Verify and report" [shape=box];
-    "Host pi and a .pi/extensions/ directory remains?" [shape=diamond];
+    "Host pi and the extension directory under .pi?" [shape=diamond];
     "Tell the user that pi asks for project trust" [shape=box];
     "Extension block confirmed?" [shape=diamond];
     "Report the skill without a block and its extension file path" [shape=box];
@@ -59,27 +57,23 @@ digraph setting_up {
     "pi 1.5.1 or newer and package listed?" -> "Tell the user to update pi or install the package" [label="no"];
     "Tell the user to update pi or install the package" -> "Report the setup as incomplete" -> "Package only under project packages?";
     "Extension directories present?" -> "Use .agents/extensions/software-writer/" [label="none"];
-    "Extension directories present?" -> "Use the existing directory" [label="one"];
-    "Extension directories present?" -> "Ask which directory to use and which files to merge into it" [label="several"];
+    "Extension directories present?" -> "Use the existing directory" [label="one directory"];
+    "Extension directories present?" -> "List the paths, recommend the first directory, and ask the user to keep only one" [label="several, or one that is not a directory"];
+    "List the paths, recommend the first directory, and ask the user to keep only one" -> "Stop until the user resolves the extension directories";
     "Use .agents/extensions/software-writer/" -> "Extension files present?";
     "Use the existing directory" -> "Extension files present?";
-    "Ask which directory to use and which files to merge into it" -> "Extension files present?";
     "Extension files present?" -> "Step 2: Explore the codebase" [label="no — fresh mode"];
     "Extension files present?" -> "Step 2: Explore the codebase" [label="yes — re-sync mode"];
     "Step 2: Explore the codebase" -> "Step 4: Draft per-skill extension proposals" [label="fresh"];
     "Step 2: Explore the codebase" -> "Step 3: Diff extension files against findings" [label="re-sync"];
     "Step 3: Diff extension files against findings" -> "Step 4: Draft per-skill extension proposals";
-    "Step 4: Draft per-skill extension proposals" -> "Step 5: Refine conversationally" -> "Several extension directories?";
-    "Several extension directories?" -> "Add the merges and the deletions to the plan" [label="yes"];
-    "Several extension directories?" -> "User approves the plan?" [label="no"];
-    "Add the merges and the deletions to the plan" -> "User approves the plan?";
+    "Step 4: Draft per-skill extension proposals" -> "Step 5: Refine conversationally" -> "User approves the plan?";
     "User approves the plan?" -> "Step 5: Refine conversationally" [label="no — amend or drop"];
-    "User approves the plan?" -> "Ask which directory to use and which files to merge into it" [label="no — directory or merges"];
     "User approves the plan?" -> "Step 6: Write extension files" [label="yes"];
-    "Step 6: Write extension files" -> "Delete the planned directories and emptied extensions/ directories" -> "Step 7: Provision host delivery";
-    "Step 7: Provision host delivery" -> "Step 8: Verify and report" -> "Host pi and a .pi/extensions/ directory remains?";
-    "Host pi and a .pi/extensions/ directory remains?" -> "Tell the user that pi asks for project trust" [label="yes"];
-    "Host pi and a .pi/extensions/ directory remains?" -> "Extension block confirmed?" [label="no"];
+    "Step 6: Write extension files" -> "Step 7: Provision host delivery";
+    "Step 7: Provision host delivery" -> "Step 8: Verify and report" -> "Host pi and the extension directory under .pi?";
+    "Host pi and the extension directory under .pi?" -> "Tell the user that pi asks for project trust" [label="yes"];
+    "Host pi and the extension directory under .pi?" -> "Extension block confirmed?" [label="no"];
     "Tell the user that pi asks for project trust" -> "Extension block confirmed?";
     "Extension block confirmed?" -> "Done" [label="yes, or Codex"];
     "Extension block confirmed?" -> "Report the skill without a block and its extension file path" [label="no"];
@@ -98,10 +92,10 @@ On pi, run `pi --version` and `pi list`. If the version is older than 1.5.1, tel
 Check for the extension directories `.agents/extensions/software-writer/`, `.pi/extensions/software-writer/`, and `.claude/extensions/software-writer/`, in this order. A path that exists counts, including a symlink to a missing target. Settle the extension directory for every later step:
 
 - **None exists.** Use `.agents/extensions/software-writer/`.
-- **One exists.** Use it. Do not move it to another root.
-- **Several exist.** List them and the extension files each holds. Recommend the first in the order above. Ask the user which directory to use and which files from the other directories to merge into it. For a skill with a file in more than one directory, show each file and ask which content to keep. Treat the merged content as the extension directory's files in every later step. Do not change any file yet.
+- **One exists and it is a directory.** Use it. Do not move it to another root.
+- **Several exist, or the one that exists is not a directory.** List each path with what it is: a directory with the extension files it holds, a symlink with its target, or a file. Recommend keeping the first directory in the order above. Ask the user to keep exactly one directory, move any content they want from the others into it, and remove the others by hand. Change no file. Stop, and run this skill again once only one directory exists.
 
-Run in **re-sync mode** if the extension directory, with the merged files, holds an extension file for any of the four skills. Otherwise run in **fresh mode**.
+Run in **re-sync mode** if the extension directory holds an extension file for any of the four skills. Otherwise run in **fresh mode**.
 
 ### Step 2: Explore the codebase
 
@@ -152,13 +146,9 @@ Work one skill family at a time, in the order tests → code → docs → dead c
 
 Translate free-form intent into named values or Pre/Post-Step sections before writing. Loop until the user approves each family's section; on rejection, amend or drop and re-present.
 
-When Step 1 found several extension directories, add to the plan the files to merge into the extension directory and the deletion of every other extension directory. For each deletion, list every file it removes and mark the files that are not merged. Add the removal of each `extensions/` directory a deletion leaves empty.
-
-Present the whole plan and ask the user to approve it. If the user rejects the directory or the merges, return to the directory choice in Step 1. On any other rejection, amend or drop and re-present.
-
 ### Step 6: Write extension files
 
-Write one extension file per skill with non-empty content, including the merged content from Step 1, into the extension directory from Step 1: `writing-code.md`, `writing-tests.md`, `writing-docs.md`, `sweeping-dead-code.md`. Create the extension directory if it does not exist. Omit skills with empty extensions entirely and skip their Codex references in Step 7.
+Write one extension file per skill with non-empty content into the extension directory from Step 1: `writing-code.md`, `writing-tests.md`, `writing-docs.md`, `sweeping-dead-code.md`. Create the extension directory if it does not exist. Omit skills with empty extensions entirely and skip their Codex references in Step 7.
 
 Use this template, omitting any section with no entries:
 
@@ -179,8 +169,6 @@ Use this template, omitting any section with no entries:
 One bullet per assigned name under the single `## Named-value assignments` heading. One section per workflow position, ordered by step number. A shared named value — `project.stacks` across the code, tests, and dead-code sweep files, `docs.surfaces` across the code and docs files — is written with an identical assignment into each extension file that needs it; this skill owns keeping those assignments in sync.
 
 Verify after writing: every section in each file is one of the three template sections above and appears in the order shown.
-
-Then delete the extension directories and the `extensions/` directories the plan lists for removal.
 
 ### Step 7: Provision host delivery
 
@@ -243,6 +231,5 @@ Confirm in this order:
 1. Every written extension file exists and matches the Step 6 template.
 2. Codex: root `AGENTS.override.md` contains the canonical extension section with one `<project_extension>` block per extended skill, each `<extension_path>` names a file in the extension directory from Step 1, the section contains no `@path` references (Codex reads them as literal strings), begins with the explicit read-`AGENTS.md` instruction when a root `AGENTS.md` exists (the override replaces the root file, it does not stack), and the project files are tracked.
 3. pi: `pi --version` prints 1.5.1 or newer, `pi list` shows the package, and the extension files are tracked.
-4. No extension directory other than the one from Step 1 exists.
 
-Report the files written and deleted and the improvement candidates collected in Step 4. On pi, if a `.pi/extensions/` directory remains, tell the user that pi asks in interactive mode whether they trust the project, unless a trust decision already applies. For Claude Code, confirm delivery by invoking one extended `software-writer` skill and checking that a `<project_extension>` block for it appears; if none appears, report the skill that showed no block and the extension file path it was expected from, and stop. For Codex, instruct the user to start a new session from the project root and invoke a writing skill to confirm the override is active. For pi, instruct the user to start a new pi session in the project root, run `/skill:<one extended skill>`, and ask the agent whether a `<project_extension>` block for that skill is in its context; if the user reports none, report the skill and the extension file path it was expected from, and report the setup as incomplete. In re-sync mode on an unchanged project, report that no changes were proposed.
+Report the files written and the improvement candidates collected in Step 4. On pi, if the extension directory is under `.pi`, tell the user that pi asks in interactive mode whether they trust the project, unless a trust decision already applies. For Claude Code, confirm delivery by invoking one extended `software-writer` skill and checking that a `<project_extension>` block for it appears; if none appears, report the skill that showed no block and the extension file path it was expected from, and stop. For Codex, instruct the user to start a new session from the project root and invoke a writing skill to confirm the override is active. For pi, instruct the user to start a new pi session in the project root, run `/skill:<one extended skill>`, and ask the agent whether a `<project_extension>` block for that skill is in its context; if the user reports none, report the skill and the extension file path it was expected from, and report the setup as incomplete. In re-sync mode on an unchanged project, report that no changes were proposed.

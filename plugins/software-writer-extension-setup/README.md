@@ -31,7 +31,7 @@ Re-sync mode runs when extension files already exist. The skill diffs every clai
 
 - It writes a file only for a skill whose extension is non-empty.
 - It keeps unrelated content in an existing `AGENTS.override.md` and does not duplicate its own section.
-- When the project has extension directories under more than one root, it asks which one to use and which files to merge into it. The plan you approve lists the merges and the deletion of the other directories, and the skill changes them only after that approval.
+- When the project has extension directories under more than one root, or the path there is not a directory, it lists them, recommends one, and stops without writing until you keep only one.
 - It makes sure version control does not ignore these files. It does not commit them without your approval, and it reports untracked or uncommitted files as incomplete setup.
 
 **Refused.** The skill does not encode observed bad practices. A violation of a parent skill's opinion goes into an improvement-candidates report for you, not into an extension file.

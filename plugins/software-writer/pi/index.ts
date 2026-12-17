@@ -71,19 +71,11 @@ function hasErrorCode(error: unknown, code: string): boolean {
   return error instanceof Error && "code" in error && error.code === code;
 }
 
+// lstat counts a broken symlink, so a broken extension directory fails as the chosen one instead of
+// handing the skill a lower root's file. A path that cannot be reached counts as absent, as in the hook.
 function doesPathExist(file: string): boolean {
   try {
     return lstatSync(file, { throwIfNoEntry: false }) !== undefined;
-  } catch (error) {
-    throw new ExtensionFileError(file, error);
-  }
-}
-
-// A broken path still exists, so it fails as the chosen directory instead of handing the skill a
-// lower root's file. A path that cannot be reached counts as absent, as in the hook.
-function doesExtensionDirectoryExist(candidate: string): boolean {
-  try {
-    return lstatSync(candidate, { throwIfNoEntry: false }) !== undefined;
   } catch {
     return false;
   }
@@ -91,7 +83,7 @@ function doesExtensionDirectoryExist(candidate: string): boolean {
 
 function extensionDirectoriesIn(directory: string): string[] {
   return EXTENSION_ROOTS.map((root) => path.join(directory, root, EXTENSION_SUBDIRECTORY)).filter((candidate) =>
-    doesExtensionDirectoryExist(candidate),
+    doesPathExist(candidate),
   );
 }
 

@@ -148,15 +148,12 @@ function hiddenMessage(content: string): object {
   return { message: { content, customType: "software-writer-extension", display: false } };
 }
 
+// Mirrors the extension: a path that cannot be reached counts as absent.
 function doesPathExist(candidate: string): boolean {
   try {
     return lstatSync(candidate, { throwIfNoEntry: false }) !== undefined;
-  } catch (error) {
-    // A regular file named like a root in an ancestor blocks nothing.
-    if (error instanceof Error && "code" in error && error.code === "ENOTDIR") {
-      return false;
-    }
-    throw error;
+  } catch {
+    return false;
   }
 }
 
@@ -608,20 +605,6 @@ for (const skill of SKILLS) {
     assert.deepEqual(result, { notifications: [], prompt: undefined, read: undefined });
   });
 
-  test(`both handlers ignore the ${skill} extension when its root's extensions directory cannot be searched`, { skip: isRoot }, async (t) => {
-    const project = makeProject(t, skill, CONTENT);
-    const directory = path.dirname(extensionDirectory(project));
-    const event = await readEvent(project, { path: file });
-    chmodSync(directory, 0o000);
-    try {
-      const result = await bothHandlers(project, skill, event);
-
-      assert.deepEqual(result, { notifications: [], prompt: undefined, read: undefined });
-    } finally {
-      chmodSync(directory, 0o700);
-    }
-  });
-
   test(`both handlers silently ignore a missing ${skill} extension from a project subdirectory`, async (t) => {
     const project = makeProject(t, skill, undefined);
     const cwd = path.join(project, "src", "deep");
@@ -881,109 +864,249 @@ test("an empty nearer extension directory hides the project root's file without 
   assert.deepEqual(result, { notifications: [], prompt: undefined, read: undefined });
 });
 
-test("both handlers deliver from the chosen root when a lower root cannot be checked", { skip: isRoot }, async (t) => {
-  const skill = "writing-code";
-  const project = makeProject(t, skill, CONTENT);
-  const blocked = path.join(project, ".claude", "extensions");
-  mkdirSync(blocked, { recursive: true });
-  const event = await readEvent(project, { path: skillFile(skill) });
-  const text = expectedEnvelope(skill, CONTENT);
-  chmodSync(blocked, 0o000);
-  try {
-    const result = await bothHandlers(project, skill, event);
+interface RootState {
+  // Builds the state at `.pi`.
+  arrange: (project: string) => void;
+  // Delivers the `.pi` file when chosen; otherwise fails when found.
+  delivers: boolean;
+  // Counts as an extension directory.
+  found: boolean;
+  label: string;
+  // A permission change applied after the arrange and undone before cleanup.
+  lock?: { mode: number; target: (project: string) => string };
+}
 
-    assert.deepEqual(result, { notifications: [], prompt: hiddenMessage(text), read: expectedRead(event, text) });
-  } finally {
-    chmodSync(blocked, 0o700);
-  }
-});
+const PI_RULES = "Rules from .pi";
 
-for (const { label, link } of [
-  { label: ".pi", link: (project: string) => path.join(project, ".pi") },
-  { label: ".pi/extensions", link: (project: string) => path.join(project, ".pi", "extensions") },
-]) {
-  test(`both handlers search past ${label} when it is a symlink to a missing target`, async (t) => {
+const ROOT_STATES: RootState[] = [
+  {
+    arrange: (project) => {
+      writeExtension(project, "writing-code", PI_RULES, ".pi");
+    },
+    delivers: false,
+    found: false,
+    label: "`.pi` cannot be searched",
+    lock: { mode: 0o000, target: (project) => path.join(project, ".pi") },
+  },
+  {
+    arrange: (project) => {
+      symlinkSync("missing", path.join(project, ".pi"));
+    },
+    delivers: false,
+    found: false,
+    label: "`.pi` is a symlink to a missing target",
+  },
+  {
+    arrange: (project) => {
+      symlinkSync(".pi", path.join(project, ".pi"));
+    },
+    delivers: false,
+    found: false,
+    label: "`.pi` is a symlink loop",
+  },
+  {
+    arrange: (project) => {
+      writeFileSync(path.join(project, ".pi"), "");
+    },
+    delivers: false,
+    found: false,
+    label: "`.pi` is a regular file",
+  },
+  {
+    arrange: (project) => {
+      mkdirSync(path.join(project, "shared"));
+      symlinkSync("shared", path.join(project, ".pi"));
+    },
+    delivers: false,
+    found: false,
+    label: "`.pi` links to a directory without an extension directory",
+  },
+  {
+    arrange: (project) => {
+      writeExtension(project, "writing-code", PI_RULES, ".pi");
+    },
+    delivers: false,
+    found: false,
+    label: "`.pi/extensions` cannot be searched",
+    lock: { mode: 0o000, target: (project) => path.join(project, ".pi", "extensions") },
+  },
+  {
+    arrange: (project) => {
+      mkdirSync(path.join(project, ".pi"));
+      symlinkSync("missing", path.join(project, ".pi", "extensions"));
+    },
+    delivers: false,
+    found: false,
+    label: "`.pi/extensions` is a symlink to a missing target",
+  },
+  {
+    arrange: (project) => {
+      mkdirSync(path.join(project, ".pi"));
+      symlinkSync("extensions", path.join(project, ".pi", "extensions"));
+    },
+    delivers: false,
+    found: false,
+    label: "`.pi/extensions` is a symlink loop",
+  },
+  {
+    arrange: (project) => {
+      mkdirSync(path.join(project, ".pi"));
+      writeFileSync(path.join(project, ".pi", "extensions"), "");
+    },
+    delivers: false,
+    found: false,
+    label: "`.pi/extensions` is a regular file",
+  },
+  {
+    arrange: (project) => {
+      mkdirSync(path.join(project, ".pi", "extensions"), { recursive: true });
+      symlinkSync("missing", extensionDirectory(project, ".pi"));
+    },
+    delivers: false,
+    found: true,
+    label: "its extension directory is a symlink to a missing target",
+  },
+  {
+    arrange: (project) => {
+      mkdirSync(path.join(project, ".pi", "extensions"), { recursive: true });
+      symlinkSync("software-writer", extensionDirectory(project, ".pi"));
+    },
+    delivers: false,
+    found: true,
+    label: "its extension directory is a symlink loop",
+  },
+  {
+    arrange: (project) => {
+      mkdirSync(path.join(project, ".pi", "extensions"), { recursive: true });
+      // Executable, so only the directory check can reject it.
+      writeFileSync(extensionDirectory(project, ".pi"), "", { mode: 0o755 });
+    },
+    delivers: false,
+    found: true,
+    label: "its extension directory is an executable regular file",
+  },
+  {
+    arrange: (project) => {
+      writeExtension(project, "writing-code", PI_RULES, ".pi");
+    },
+    delivers: false,
+    found: true,
+    label: "its extension directory has mode 000",
+    lock: { mode: 0o000, target: (project) => extensionDirectory(project, ".pi") },
+  },
+  {
+    arrange: (project) => {
+      writeExtension(project, "writing-code", PI_RULES, ".pi");
+    },
+    delivers: false,
+    found: true,
+    label: "its extension directory is readable but not searchable",
+    lock: { mode: 0o600, target: (project) => extensionDirectory(project, ".pi") },
+  },
+  {
+    arrange: (project) => {
+      writeExtension(project, "writing-code", PI_RULES, ".pi");
+    },
+    delivers: true,
+    found: true,
+    label: "its extension directory is searchable but not readable",
+    lock: { mode: 0o311, target: (project) => extensionDirectory(project, ".pi") },
+  },
+  {
+    arrange: (project) => {
+      writeExtension(path.join(project, "shared"), "writing-code", PI_RULES, ".pi");
+      mkdirSync(path.join(project, ".pi", "extensions"), { recursive: true });
+      symlinkSync(extensionDirectory(path.join(project, "shared"), ".pi"), extensionDirectory(project, ".pi"));
+    },
+    delivers: true,
+    found: true,
+    label: "its extension directory is a symlink to a directory",
+  },
+  {
+    arrange: (project) => {
+      writeExtension(path.join(project, "shared"), "writing-code", PI_RULES, "");
+      symlinkSync("shared", path.join(project, ".pi"));
+    },
+    delivers: true,
+    found: true,
+    label: "`.pi` links to a directory with an extension directory",
+  },
+];
+
+for (const state of ROOT_STATES) {
+  test(`when ${state.label} and .claude has the file, both handlers follow the rule for the chosen root`, { skip: state.lock !== undefined && isRoot }, async (t) => {
     const skill = "writing-code";
     const project = makeProject(t, skill, undefined);
     writeExtension(project, skill, CONTENT, ".claude");
-    const dangling = link(project);
-    mkdirSync(path.dirname(dangling), { recursive: true });
-    symlinkSync("missing", dangling);
+    const pi = extensionDirectory(project, ".pi");
+    const warning = { level: "warning", message: rootsWarning(pi, extensionDirectory(project, ".claude")) };
     const event = await readEvent(project, { path: skillFile(skill) });
+    state.arrange(project);
+    const locked = state.lock === undefined ? undefined : state.lock.target(project);
+    if (locked !== undefined && state.lock !== undefined) {
+      chmodSync(locked, state.lock.mode);
+    }
+    try {
+      if (!state.found) {
+        const text = expectedEnvelope(skill, CONTENT);
+
+        const result = await bothHandlers(project, skill, event);
+
+        assert.deepEqual(result, { notifications: [], prompt: hiddenMessage(text), read: expectedRead(event, text) });
+      } else if (state.delivers) {
+        const text = expectedEnvelope(skill, PI_RULES);
+
+        const result = await eachHandler(project, skill, event);
+
+        assert.deepEqual(result, {
+          prompt: hiddenMessage(text),
+          promptNotifications: [warning],
+          read: expectedRead(event, text),
+          readNotifications: [warning],
+        });
+      } else {
+        const { ctx, notifications } = makeContext(project);
+        const text = `software-writer: the project extension ${pi} could not be read: it is not a searchable directory`;
+
+        const result = await handler("tool_result")(event, ctx);
+
+        assert.deepEqual(result, { ...expectedRead(event, text), isError: true });
+        assert.deepEqual(notifications, [warning, { level: "warning", message: text }]);
+      }
+    } finally {
+      if (locked !== undefined) {
+        chmodSync(locked, 0o700);
+      }
+    }
+  });
+
+  test(`when ${state.label} under a lower root, both handlers deliver from .agents`, { skip: state.lock !== undefined && isRoot }, async (t) => {
+    const skill = "writing-code";
+    const project = makeProject(t, skill, undefined);
+    writeExtension(project, skill, CONTENT, ".agents");
+    const warnings = state.found
+      ? [{ level: "warning", message: rootsWarning(extensionDirectory(project), extensionDirectory(project, ".pi")) }]
+      : [];
     const text = expectedEnvelope(skill, CONTENT);
+    const event = await readEvent(project, { path: skillFile(skill) });
+    state.arrange(project);
+    const locked = state.lock === undefined ? undefined : state.lock.target(project);
+    if (locked !== undefined && state.lock !== undefined) {
+      chmodSync(locked, state.lock.mode);
+    }
+    try {
+      const result = await eachHandler(project, skill, event);
 
-    const result = await bothHandlers(project, skill, event);
-
-    assert.deepEqual(result, { notifications: [], prompt: hiddenMessage(text), read: expectedRead(event, text) });
+      assert.deepEqual(result, {
+        prompt: hiddenMessage(text),
+        promptNotifications: warnings,
+        read: expectedRead(event, text),
+        readNotifications: warnings,
+      });
+    } finally {
+      if (locked !== undefined) {
+        chmodSync(locked, 0o700);
+      }
+    }
   });
 }
-
-test("a read reports an error after the warning when the chosen extension directory is a symlink to a missing target", async (t) => {
-  const skill = "writing-code";
-  const project = makeProject(t, skill, undefined);
-  writeExtension(project, skill, CONTENT, ".claude");
-  const target = extensionDirectory(project, ".pi");
-  mkdirSync(path.dirname(target), { recursive: true });
-  symlinkSync("missing", target);
-  const event = await readEvent(project, { path: skillFile(skill) });
-  const { ctx, notifications } = makeContext(project);
-  const warning = rootsWarning(target, extensionDirectory(project, ".claude"));
-  const text = `software-writer: the project extension ${target} could not be read: it is not a searchable directory`;
-
-  const result = await handler("tool_result")(event, ctx);
-
-  assert.deepEqual(result, { ...expectedRead(event, text), isError: true });
-  assert.deepEqual(notifications, [
-    { level: "warning", message: warning },
-    { level: "warning", message: text },
-  ]);
-});
-
-test("a read reports an error when the extension directory path is a regular file", async (t) => {
-  const skill = "writing-code";
-  const project = makeProject(t, skill, undefined);
-  const target = extensionDirectory(project);
-  mkdirSync(path.dirname(target), { recursive: true });
-  // Executable, so only the directory check can reject it.
-  writeFileSync(target, "", { mode: 0o755 });
-  const event = await readEvent(project, { path: skillFile(skill) });
-  const { ctx, notifications } = makeContext(project);
-  const text = `software-writer: the project extension ${target} could not be read: it is not a searchable directory`;
-
-  const result = await handler("tool_result")(event, ctx);
-
-  assert.deepEqual(result, { ...expectedRead(event, text), isError: true });
-  assert.deepEqual(notifications, [{ level: "warning", message: text }]);
-});
-
-test("a read reports an error when the chosen extension directory is not searchable", { skip: isRoot }, async (t) => {
-  const skill = "writing-code";
-  const project = makeProject(t, skill, CONTENT);
-  const target = extensionDirectory(project);
-  const event = await readEvent(project, { path: skillFile(skill) });
-  const { ctx, notifications } = makeContext(project);
-  const text = `software-writer: the project extension ${target} could not be read: it is not a searchable directory`;
-  chmodSync(target, 0o600);
-  try {
-    const result = await handler("tool_result")(event, ctx);
-
-    assert.deepEqual(result, { ...expectedRead(event, text), isError: true });
-    assert.deepEqual(notifications, [{ level: "warning", message: text }]);
-  } finally {
-    chmodSync(target, 0o700);
-  }
-});
-
-test("both handlers search past a higher root that is a symlink to a directory without an extension directory", async (t) => {
-  const skill = "writing-code";
-  const project = makeProject(t, skill, undefined);
-  mkdirSync(path.join(project, "shared"));
-  symlinkSync("shared", path.join(project, ".pi"));
-  writeExtension(project, skill, CONTENT, ".claude");
-  const event = await readEvent(project, { path: skillFile(skill) });
-  const text = expectedEnvelope(skill, CONTENT);
-
-  const result = await bothHandlers(project, skill, event);
-
-  assert.deepEqual(result, { notifications: [], prompt: hiddenMessage(text), read: expectedRead(event, text) });
-});

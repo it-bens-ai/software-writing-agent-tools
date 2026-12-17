@@ -5,7 +5,7 @@ Plugin changes start at the plugin's `AGENTS.md`.
 ## Before editing
 
 - Never edit a copy listed in `.github/file-sync.manifest`; edit its `templates/` source and run `.github/scripts/validate-file-sync.sh --fix` (docs/development.md §Repository layout)
-- A change to the extension file path `<root>/extensions/software-writer/<skill>.md`, the root order, or its lookup updates every file the search in plugins/software-writer/README.md §Extension delivery lists (plugins/software-writer/README.md §Extension delivery)
+- A change to the extension file path `<root>/extensions/software-writer/<skill>.md`, the root order, or its lookup reviews every file the README search lists (plugins/software-writer/README.md §Extension delivery)
 - A release sets every version and adds both changelog entries in one change (docs/releasing.md §Version bumps)
 - Run every check before asking for review (docs/development.md §Testing)
 - Stage and commit only when the user asks; messages use conventional-commit format (docs/development.md §Commits)
