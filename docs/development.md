@@ -31,7 +31,7 @@ plugins/software-writer/                    # Writer skills, references, host ma
 plugins/software-writer/hooks/              # hooks.json and scripts/inject-extension.sh
 plugins/software-writer/pi/                 # pi extension (TypeScript)
 plugins/software-writer-extension-setup/    # Setup skill and host manifests
-templates/software-writer/                  # Shared skill reference sources
+templates/                                  # Shared skill reference sources
 plugin-tests/repo/                          # File sync tests
 plugin-tests/software-writer/               # BATS suites for the hooks and pi
 plugin-tests/software-writer/pi/            # Node tests for the pi extension
@@ -52,7 +52,7 @@ renovate.json                               # Dependency update rules
 
 Both marketplace files point at the same plugin roots. Claude Code sources use `{"name": "<name>", "source": "./plugins/<name>"}`. Codex sources use `{"source": {"source": "local", "path": "./plugins/<name>"}}`. Paths are relative to the marketplace root, which is the repository root.
 
-Each source and copy pair in `.github/file-sync.manifest` maps a file under `templates/software-writer/` to one under `plugins/`. Edit the source and run `.github/scripts/validate-file-sync.sh --fix` to refresh the copies.
+Each source and copy pair in `.github/file-sync.manifest` maps a file under `templates/` to one under `plugins/`. Edit the source and run `.github/scripts/validate-file-sync.sh --fix` to refresh the copies.
 
 ## Testing
 
