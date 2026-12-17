@@ -93,8 +93,8 @@ run_pi_scenario() {
         make_extension "${name}" "${MARKER_PREFIX}${name}"
     done
     if [[ "${extension_form}" == directory ]]; then
-        rm "${CLAUDE_PROJECT_DIR}/.claude/extensions/software-writer/${skill}.md"
-        mkdir "${CLAUDE_PROJECT_DIR}/.claude/extensions/software-writer/${skill}.md"
+        rm "$(extension_dir)/${skill}.md"
+        mkdir "$(extension_dir)/${skill}.md"
     fi
     # Pi also discovers user skills under HOME/.agents/skills.
     export HOME="${run_dir}/home" PI_CODING_AGENT_DIR="${run_dir}/agent"
@@ -335,7 +335,7 @@ assert_model_finishes_with_done() {
     project=$(cd "${BATS_FILE_TMPDIR}/git-skill-writing-code-directory-extension/project" && pwd -P)
     run cat "${BATS_FILE_TMPDIR}/git-skill-writing-code-directory-extension/stderr.log"
     assert_success
-    assert_output --partial "software-writer: the project extension ${project}/.claude/extensions/software-writer/writing-code.md could not be read:"
+    assert_output --partial "software-writer: the project extension ${project}/.agents/extensions/software-writer/writing-code.md could not be read:"
 }
 
 @test "git layout: pi exits 0 in the read writing-code scenario" {

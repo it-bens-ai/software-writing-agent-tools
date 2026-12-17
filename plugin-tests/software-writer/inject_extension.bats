@@ -92,8 +92,8 @@ setup() {
 
 # bats test_tags=gating
 @test "post-tool-use: ignores a zero-byte extension file" {
-    mkdir -p "${CLAUDE_PROJECT_DIR}/.claude/extensions/software-writer"
-    : > "${CLAUDE_PROJECT_DIR}/.claude/extensions/software-writer/writing-docs.md"
+    mkdir -p "$(extension_dir)"
+    : > "$(extension_dir)/writing-docs.md"
     run_post_tool_use "software-writer:writing-docs"
     assert_success
     assert_output ""
@@ -267,6 +267,121 @@ Run the project's dead-code target only."
 }
 
 # =============================================================================
+# ROOT TESTS - .agents, .pi, and .claude extension directories
+# =============================================================================
+
+# bats test_tags=roots
+@test "post-tool-use: delivers from .pi when it is the only root, without a warning" {
+    make_extension "writing-code" "Rules from pi." ".pi"
+    run_post_tool_use "software-writer:writing-code"
+    assert_success
+
+    printf '%s' "$output" | jq -e 'has("systemMessage") | not'
+    local context
+    context=$(printf '%s' "$output" | jq -r '.hookSpecificOutput.additionalContext')
+    [[ "$context" == *$'<extension_content>\nRules from pi.\n</extension_content>'* ]] || false
+}
+
+# bats test_tags=roots
+@test "user-prompt: delivers from .claude when it is the only root, without a warning" {
+    make_extension "writing-docs" "Rules from claude." ".claude"
+    run_user_prompt "/software-writer:writing-docs"
+    assert_success
+
+    printf '%s' "$output" | jq -e 'has("systemMessage") | not'
+    local context
+    context=$(printf '%s' "$output" | jq -r '.hookSpecificOutput.additionalContext')
+    [[ "$context" == *$'<extension_content>\nRules from claude.\n</extension_content>'* ]] || false
+}
+
+# bats test_tags=roots
+@test "post-tool-use: prefers .agents over .pi and warns with both directories" {
+    make_extension "writing-code" "Rules from agents." ".agents"
+    make_extension "writing-code" "Rules from pi." ".pi"
+    run_post_tool_use "software-writer:writing-code"
+    assert_success
+
+    local context warning
+    context=$(printf '%s' "$output" | jq -r '.hookSpecificOutput.additionalContext')
+    warning=$(printf '%s' "$output" | jq -r '.systemMessage')
+    [[ "$context" == *$'<extension_content>\nRules from agents.\n</extension_content>'* ]] || false
+    [ "$warning" = "software-writer: extension directories found at $(extension_dir .agents), $(extension_dir .pi); using $(extension_dir .agents). Remove the others." ]
+}
+
+# bats test_tags=roots
+@test "post-tool-use: prefers .pi over .claude and warns with both directories" {
+    make_extension "writing-tests" "Rules from pi." ".pi"
+    make_extension "writing-tests" "Rules from claude." ".claude"
+    run_post_tool_use "software-writer:writing-tests"
+    assert_success
+
+    local context warning
+    context=$(printf '%s' "$output" | jq -r '.hookSpecificOutput.additionalContext')
+    warning=$(printf '%s' "$output" | jq -r '.systemMessage')
+    [[ "$context" == *$'<extension_content>\nRules from pi.\n</extension_content>'* ]] || false
+    [ "$warning" = "software-writer: extension directories found at $(extension_dir .pi), $(extension_dir .claude); using $(extension_dir .pi). Remove the others." ]
+}
+
+# bats test_tags=roots
+@test "user-prompt: with all three roots, warns with the directories in precedence order" {
+    make_extension "sweeping-dead-code" "Rules from claude." ".claude"
+    make_extension "sweeping-dead-code" "Rules from pi." ".pi"
+    make_extension "sweeping-dead-code" "Rules from agents." ".agents"
+    run_user_prompt "/software-writer:sweeping-dead-code"
+    assert_success
+
+    local context warning
+    context=$(printf '%s' "$output" | jq -r '.hookSpecificOutput.additionalContext')
+    warning=$(printf '%s' "$output" | jq -r '.systemMessage')
+    [[ "$context" == *$'<extension_content>\nRules from agents.\n</extension_content>'* ]] || false
+    [ "$warning" = "software-writer: extension directories found at $(extension_dir .agents), $(extension_dir .pi), $(extension_dir .claude); using $(extension_dir .agents). Remove the others." ]
+}
+
+# bats test_tags=roots
+@test "post-tool-use: a higher root without the skill's file hides the lower root's file and warns" {
+    make_extension "writing-tests" "Rules for tests only." ".agents"
+    make_extension "writing-code" "Rules from claude." ".claude"
+    run_post_tool_use "software-writer:writing-code"
+    assert_success
+
+    assert_output "$(jq -n --arg warning "software-writer: extension directories found at $(extension_dir .agents), $(extension_dir .claude); using $(extension_dir .agents). Remove the others." '{systemMessage: $warning}')"
+}
+
+# bats test_tags=roots
+@test "user-prompt: a whitespace-only file under the chosen root still warns about several roots" {
+    make_extension "writing-code" "   " ".pi"
+    make_extension "writing-code" "Rules from claude." ".claude"
+    run_user_prompt "/software-writer:writing-code"
+    assert_success
+
+    assert_output "$(jq -n --arg warning "software-writer: extension directories found at $(extension_dir .pi), $(extension_dir .claude); using $(extension_dir .pi). Remove the others." '{systemMessage: $warning}')"
+}
+
+# bats test_tags=roots
+@test "post-tool-use: a regular file at a root's extension directory path is not a root" {
+    mkdir -p "${CLAUDE_PROJECT_DIR}/.agents/extensions"
+    : > "$(extension_dir .agents)"
+    make_extension "writing-code" "Rules from claude." ".claude"
+    run_post_tool_use "software-writer:writing-code"
+    assert_success
+
+    printf '%s' "$output" | jq -e 'has("systemMessage") | not'
+    local context
+    context=$(printf '%s' "$output" | jq -r '.hookSpecificOutput.additionalContext')
+    [[ "$context" == *$'<extension_content>\nRules from claude.\n</extension_content>'* ]] || false
+}
+
+# bats test_tags=roots,failure
+@test "post-tool-use: a failure under the chosen root keeps the warning about several roots" {
+    mkdir -p "$(extension_dir .agents)/writing-code.md"
+    make_extension "writing-code" "Rules from claude." ".claude"
+    run_post_tool_use "software-writer:writing-code"
+    assert_failure 1
+    assert_output "software-writer: extension directories found at $(extension_dir .agents), $(extension_dir .claude); using $(extension_dir .agents). Remove the others.
+inject-extension: extension path exists but is not a regular file: $(extension_dir .agents)/writing-code.md"
+}
+
+# =============================================================================
 # CODEX HOST TESTS - no CLAUDE_PROJECT_DIR: self-gate silently
 # =============================================================================
 # Codex runs the same plugin hooks but never sets CLAUDE_PROJECT_DIR; it
@@ -369,7 +484,8 @@ Run the project's dead-code target only."
 
 # bats test_tags=failure
 @test "fails when the extension path exists but is not a regular file" {
-    local extension="${CLAUDE_PROJECT_DIR}/.claude/extensions/software-writer/writing-tests.md"
+    local extension
+    extension="$(extension_dir)/writing-tests.md"
     mkdir -p "$extension"
     run_post_tool_use "software-writer:writing-tests"
     assert_failure 1
@@ -379,7 +495,8 @@ Run the project's dead-code target only."
 # bats test_tags=delivery
 @test "injects the extension when the extension path is a symlink to a regular file" {
     make_extension "writing-tests" "Content read through the symlink."
-    local extension="${CLAUDE_PROJECT_DIR}/.claude/extensions/software-writer/writing-tests.md"
+    local extension
+    extension="$(extension_dir)/writing-tests.md"
     mv "$extension" "${CLAUDE_PROJECT_DIR}/real-extension.md"
     ln -s "${CLAUDE_PROJECT_DIR}/real-extension.md" "$extension"
     run_post_tool_use "software-writer:writing-tests"
@@ -392,7 +509,8 @@ Run the project's dead-code target only."
 
 # bats test_tags=failure
 @test "fails when the extension path is a symlink to a missing target" {
-    local extension="${CLAUDE_PROJECT_DIR}/.claude/extensions/software-writer/writing-tests.md"
+    local extension
+    extension="$(extension_dir)/writing-tests.md"
     mkdir -p "$(dirname "$extension")"
     ln -s "${CLAUDE_PROJECT_DIR}/missing-target.md" "$extension"
     run_post_tool_use "software-writer:writing-tests"
@@ -404,7 +522,8 @@ Run the project's dead-code target only."
 @test "fails when the extension file exists but has no read permission" {
     (( EUID != 0 )) || skip "root reads files regardless of mode"
     make_extension "writing-tests" "## Post-Step-2"
-    local extension="${CLAUDE_PROJECT_DIR}/.claude/extensions/software-writer/writing-tests.md"
+    local extension
+    extension="$(extension_dir)/writing-tests.md"
     chmod 000 "$extension"
     run_post_tool_use "software-writer:writing-tests"
     assert_failure 1

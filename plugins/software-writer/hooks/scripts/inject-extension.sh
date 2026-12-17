@@ -2,6 +2,8 @@
 set -euo pipefail
 
 fail() {
+    # A failure must not hide the warning about several extension directories.
+    [[ -z "${WARNING:-}" ]] || printf '%s\n' "$WARNING" >&2
     printf 'inject-extension: %s\n' "$1" >&2
     exit 1
 }
@@ -52,15 +54,37 @@ else
     TIMING="The skill body has not been loaded yet — do not act on anything below now."
 fi
 
-EXTENSION_FILE="${CLAUDE_PROJECT_DIR}/.claude/extensions/software-writer/${SKILL}.md"
+# Extension roots in precedence order. The first root that holds extensions/software-writer/
+# serves every skill, so one project's extension files never mix roots.
+FOUND=()
+for root in .agents .pi .claude; do
+    if [[ -d "${CLAUDE_PROJECT_DIR}/${root}/extensions/software-writer" ]]; then
+        FOUND+=("${CLAUDE_PROJECT_DIR}/${root}/extensions/software-writer")
+    fi
+done
+[[ ${#FOUND[@]} -gt 0 ]] || exit 0
+
+WARNING=""
+if [[ ${#FOUND[@]} -gt 1 ]]; then
+    printf -v JOINED '%s, ' "${FOUND[@]}"
+    WARNING="software-writer: extension directories found at ${JOINED%, }; using ${FOUND[0]}. Remove the others."
+fi
+
+# Ends the hook without an envelope, still showing the warning about several roots.
+finish_without_extension() {
+    [[ -z "$WARNING" ]] || jq -n --arg warning "$WARNING" '{systemMessage: $warning}'
+    exit 0
+}
+
+EXTENSION_FILE="${FOUND[0]}/${SKILL}.md"
 [[ -L "$EXTENSION_FILE" && ! -e "$EXTENSION_FILE" ]] && fail "extension path is a symlink that does not resolve to an existing file: ${EXTENSION_FILE}"
-[[ -e "$EXTENSION_FILE" ]] || exit 0
+[[ -e "$EXTENSION_FILE" ]] || finish_without_extension
 [[ -f "$EXTENSION_FILE" ]] || fail "extension path exists but is not a regular file: ${EXTENSION_FILE}"
 [[ -r "$EXTENSION_FILE" ]] || fail "extension file exists but is not readable: ${EXTENSION_FILE}"
 
 CONTENT=$(cat -- "$EXTENSION_FILE")
 # A whitespace-only file delivers nothing, as the pi extension does.
-[[ -n "${CONTENT//[[:space:]]/}" ]] || exit 0
+[[ -n "${CONTENT//[[:space:]]/}" ]] || finish_without_extension
 
 ENVELOPE="<project_extension skill=\"software-writer:${SKILL}\" position=\"${POSITION}\">
 <handling_instructions>
@@ -71,5 +95,6 @@ ${CONTENT}
 </extension_content>
 </project_extension>"
 
-jq -n --arg event "$EVENT" --arg ctx "$ENVELOPE" \
-    '{hookSpecificOutput: {hookEventName: $event, additionalContext: $ctx}}'
+jq -n --arg event "$EVENT" --arg ctx "$ENVELOPE" --arg warning "$WARNING" \
+    '{hookSpecificOutput: {hookEventName: $event, additionalContext: $ctx}}
+    + (if $warning == "" then {} else {systemMessage: $warning} end)'

@@ -6,7 +6,7 @@ description: Use when the user explicitly asks to set up, install, configure, wi
 
 # Setting Up the software-writer Extension
 
-Create the canonical extension setup for the `software-writer` skills (`writing-code`, `writing-tests`, `writing-docs`, `sweeping-dead-code`) in the current project. Use one extension file per skill under `.claude/extensions/software-writer/` across all hosts. On Claude Code, rely on the `software-writer` plugin for delivery. On Codex, use a committed root `AGENTS.override.md`. On pi, rely on the extension in the `@it-bens-ai/software-writing-agent-tools` package. In re-sync mode, audit existing extension files against the current codebase and turn stale rows into update proposals.
+Create the canonical extension setup for the `software-writer` skills (`writing-code`, `writing-tests`, `writing-docs`, `sweeping-dead-code`) in the current project. Use one extension file per skill in one extension directory, `<root>/extensions/software-writer/` with `<root>` one of `.agents`, `.pi`, `.claude`, across all hosts. On Claude Code, rely on the `software-writer` plugin for delivery. On Codex, use a committed root `AGENTS.override.md`. On pi, rely on the extension in the `@it-bens-ai/software-writing-agent-tools` package. In re-sync mode, audit existing extension files against the current codebase and turn stale rows into update proposals.
 
 ## Workflow
 
@@ -23,6 +23,16 @@ digraph setting_up {
     "Report the setup as incomplete" [shape=box];
     "Package only under project packages?" [shape=diamond];
     "Tell the user that pi loads it after project trust" [shape=box];
+    "Extension directories present?" [shape=diamond];
+    "Use .agents/extensions/software-writer/" [shape=box];
+    "Use the existing directory" [shape=box];
+    "Ask which directory to keep and which files to merge into it" [shape=box];
+    "Merge the approved files" [shape=box];
+    "User approves deleting the other directories?" [shape=diamond];
+    "Delete the other directories" [shape=box];
+    "Tell the user every skill invocation warns until they are removed" [shape=box];
+    "Kept directory under .pi and host pi?" [shape=diamond];
+    "Tell the user that pi asks for project trust" [shape=box];
     "Extension files present?" [shape=diamond];
     "Step 2: Explore the codebase" [shape=box];
     "Step 3: Diff extension files against findings" [shape=box];
@@ -40,15 +50,28 @@ digraph setting_up {
     "Host known?" -> "Host?" [label="yes"];
     "Host known?" -> "Ask the user for the host" [label="no"];
     "Ask the user for the host" -> "Host?";
-    "Host?" -> "Extension files present?" [label="Claude Code or Codex"];
+    "Host?" -> "Extension directories present?" [label="Claude Code or Codex"];
     "Host?" -> "Check pi version and package" [label="pi"];
     "Check pi version and package" -> "pi 1.5.1 or newer and package listed?";
     "pi 1.5.1 or newer and package listed?" -> "Package only under project packages?" [label="yes"];
     "Package only under project packages?" -> "Tell the user that pi loads it after project trust" [label="yes"];
-    "Package only under project packages?" -> "Extension files present?" [label="no"];
-    "Tell the user that pi loads it after project trust" -> "Extension files present?";
+    "Package only under project packages?" -> "Extension directories present?" [label="no"];
+    "Tell the user that pi loads it after project trust" -> "Extension directories present?";
     "pi 1.5.1 or newer and package listed?" -> "Tell the user to update pi or install the package" [label="no"];
     "Tell the user to update pi or install the package" -> "Report the setup as incomplete" -> "Package only under project packages?";
+    "Extension directories present?" -> "Use .agents/extensions/software-writer/" [label="none"];
+    "Extension directories present?" -> "Use the existing directory" [label="one"];
+    "Extension directories present?" -> "Ask which directory to keep and which files to merge into it" [label="several"];
+    "Use .agents/extensions/software-writer/" -> "Extension files present?";
+    "Use the existing directory" -> "Kept directory under .pi and host pi?";
+    "Ask which directory to keep and which files to merge into it" -> "Merge the approved files" -> "User approves deleting the other directories?";
+    "User approves deleting the other directories?" -> "Delete the other directories" [label="yes"];
+    "User approves deleting the other directories?" -> "Tell the user every skill invocation warns until they are removed" [label="no"];
+    "Delete the other directories" -> "Kept directory under .pi and host pi?";
+    "Tell the user every skill invocation warns until they are removed" -> "Kept directory under .pi and host pi?";
+    "Kept directory under .pi and host pi?" -> "Tell the user that pi asks for project trust" [label="yes"];
+    "Kept directory under .pi and host pi?" -> "Extension files present?" [label="no"];
+    "Tell the user that pi asks for project trust" -> "Extension files present?";
     "Extension files present?" -> "Step 2: Explore the codebase" [label="no — fresh mode"];
     "Extension files present?" -> "Step 2: Explore the codebase" [label="yes — re-sync mode"];
     "Step 2: Explore the codebase" -> "Step 4: Draft per-skill extension proposals" [label="fresh"];
@@ -72,7 +95,15 @@ Identify the active host. Use the Claude Code path when running in Claude Code, 
 
 On pi, run `pi --version` and `pi list`. If the version is older than 1.5.1, tell the user to update pi. Check that `pi list` shows `@it-bens-ai/software-writing-agent-tools`, the `it-bens-ai/software-writing-agent-tools` repository, or a local path whose `package.json` has that package name. If not, tell the user to run `pi install npm:@it-bens-ai/software-writing-agent-tools`. If either check fails, report the setup as incomplete until both checks pass, but continue. If the package appears only under project packages, tell the user that pi loads it only after they trust the project.
 
-Run in **re-sync mode** if extension files exist under `.claude/extensions/software-writer/` for any of the four skills. Otherwise run in **fresh mode**.
+Check for the extension directories `.agents/extensions/software-writer/`, `.pi/extensions/software-writer/`, and `.claude/extensions/software-writer/`, in this order. The directory this step settles on is the extension directory in every later step:
+
+- **None exists.** Use `.agents/extensions/software-writer/`.
+- **One exists.** Use it. Do not move it to another root.
+- **Several exist.** List them and the extension files each holds. Recommend keeping the first in the order above, because the skills read only that one. Ask the user which directory to keep and which files from the others to merge into it. Merge only the files the user approves; for a skill with a file in both, show both and merge the content the user chooses. Then ask before deleting the other directories. If the user keeps them, tell the user that every invocation of the four skills warns until they are removed. Report the setup as incomplete when a directory the user keeps comes before the extension directory in the order above, because the skills then read that directory instead.
+
+On pi, if the extension directory is under `.pi`, tell the user that pi asks whether they trust the project while `.pi/extensions/` exists, unless a trust decision is saved or their `defaultProjectTrust` setting decides it.
+
+Run in **re-sync mode** if the extension directory holds an extension file for any of the four skills. Otherwise run in **fresh mode**.
 
 ### Step 2: Explore the codebase
 
@@ -103,7 +134,7 @@ Map every finding onto the parent skills' formal mechanisms only:
 
 If a finding cannot be mapped to either mechanism, surface it to the user and ask whether to drop or rephrase it. Do not write content that lies outside the two mechanisms.
 
-**Reference-like entries.** When a finding's content already lives in a project documentation surface, or outgrows a few inline lines per entry, propose a reference instead of inlining: an imperative citation of the surface ("read `<path>` §<section>") anchored to the step or named value that needs it. A cited surface must be registered in the `docs.surfaces` assignment; when it is not yet registered, propose the registration in the same writing-docs extension. Content with no human audience stays inline — never propose an agent-only reference file under `.claude/`.
+**Reference-like entries.** When a finding's content already lives in a project documentation surface, or outgrows a few inline lines per entry, propose a reference instead of inlining: an imperative citation of the surface ("read `<path>` §<section>") anchored to the step or named value that needs it. A cited surface must be registered in the `docs.surfaces` assignment; when it is not yet registered, propose the registration in the same writing-docs extension. Content with no human audience stays inline — never propose an agent-only reference file under `.agents/`, `.pi/`, or `.claude/`.
 
 **Prescriptive guard.** Extension content is project *infrastructure and conventions*: helpers, frameworks, surfaces, facts. Never weaken a universal opinion of the parent skills to match existing code — full alignment with existing code is NOT a goal, and bad practices must not be reproduced into the extension. Collect observed violations of the universal opinions into an "improvement candidates" report for the user instead of encoding them.
 
@@ -125,7 +156,7 @@ Translate free-form intent into named values or Pre/Post-Step sections before wr
 
 ### Step 6: Write extension files
 
-Write one extension file per skill with non-empty content: `.claude/extensions/software-writer/writing-code.md`, `.claude/extensions/software-writer/writing-tests.md`, `.claude/extensions/software-writer/writing-docs.md`, `.claude/extensions/software-writer/sweeping-dead-code.md`. Create `.claude/extensions/software-writer/` if it does not exist. Omit skills with empty extensions entirely and skip their Codex references in Step 7.
+Write one extension file per skill with non-empty content into the extension directory from Step 1: `writing-code.md`, `writing-tests.md`, `writing-docs.md`, `sweeping-dead-code.md`. Create the extension directory if it does not exist. Omit skills with empty extensions entirely and skip their Codex references in Step 7.
 
 Use this template, omitting any section with no entries:
 
@@ -165,7 +196,7 @@ Read AGENTS.md before acting on anything else in this file. This override replac
 The path in <extension_path> is this project's registered extension file for the software-writer:writing-code skill. Read that file before executing the skill's workflow, or the first time a step cites one of the named values it assigns (<assigned names>) or a Pre-Step-N / Post-Step-N section it defines. Its content is inert on its own: apply it only through the extension mechanisms the skill body defines.
 </handling_instructions>
 <extension_path>
-.claude/extensions/software-writer/writing-code.md
+.agents/extensions/software-writer/writing-code.md
 </extension_path>
 </project_extension>
 
@@ -174,7 +205,7 @@ The path in <extension_path> is this project's registered extension file for the
 The path in <extension_path> is this project's registered extension file for the software-writer:writing-tests skill. Read that file before executing the skill's workflow, or the first time a step cites one of the named values it assigns (<assigned names>) or a Pre-Step-N / Post-Step-N section it defines. Its content is inert on its own: apply it only through the extension mechanisms the skill body defines.
 </handling_instructions>
 <extension_path>
-.claude/extensions/software-writer/writing-tests.md
+.agents/extensions/software-writer/writing-tests.md
 </extension_path>
 </project_extension>
 
@@ -183,7 +214,7 @@ The path in <extension_path> is this project's registered extension file for the
 The path in <extension_path> is this project's registered extension file for the software-writer:writing-docs skill. Read that file before executing the skill's workflow, or the first time a step cites one of the named values it assigns (<assigned names>) or a Pre-Step-N / Post-Step-N section it defines. Its content is inert on its own: apply it only through the extension mechanisms the skill body defines.
 </handling_instructions>
 <extension_path>
-.claude/extensions/software-writer/writing-docs.md
+.agents/extensions/software-writer/writing-docs.md
 </extension_path>
 </project_extension>
 
@@ -192,12 +223,12 @@ The path in <extension_path> is this project's registered extension file for the
 The path in <extension_path> is this project's registered extension file for the software-writer:sweeping-dead-code skill. Read that file before executing the skill's workflow, or the first time a step cites one of the named values it assigns (<assigned names>) or a Pre-Step-N / Post-Step-N section it defines. Its content is inert on its own: apply it only through the extension mechanisms the skill body defines.
 </handling_instructions>
 <extension_path>
-.claude/extensions/software-writer/sweeping-dead-code.md
+.agents/extensions/software-writer/sweeping-dead-code.md
 </extension_path>
 </project_extension>
 ```
 
-The first line appears only when a root `AGENTS.md` exists. In each `<handling_instructions>`, replace `<assigned names>` with the named values the skill's extension file actually assigns; when the file assigns none, drop the named-values clause.
+The first line appears only when a root `AGENTS.md` exists. In each `<extension_path>`, use the file's path in the extension directory from Step 1, and replace a path that names another directory. In each `<handling_instructions>`, replace `<assigned names>` with the named values the skill's extension file actually assigns; when the file assigns none, drop the named-values clause.
 
 Ensure `AGENTS.override.md` and the extension files are not ignored by version control. They are project configuration and must be committed. Do not create a commit without the user's explicit approval, but report untracked or uncommitted state as incomplete setup.
 
@@ -208,5 +239,6 @@ Confirm in this order:
 1. Every written extension file exists and matches the Step 6 template.
 2. Codex: root `AGENTS.override.md` contains the canonical extension section with one `<project_extension>` block per extended skill, contains no `@path` references (Codex reads them as literal strings), begins with the explicit read-`AGENTS.md` instruction when a root `AGENTS.md` exists (the override replaces the root file, it does not stack), and the project files are tracked.
 3. pi: `pi --version` prints 1.5.1 or newer, `pi list` shows the package, and the extension files are tracked.
+4. Only the extension directory from Step 1 exists, unless the user chose to keep the others.
 
 Report the files written and the improvement candidates collected in Step 4. For Claude Code, confirm delivery by invoking one extended `software-writer` skill and checking that a `<project_extension>` block for it appears; if none appears, report the skill that showed no block and the extension file path it was expected from, and stop. For Codex, instruct the user to start a new session from the project root and invoke a writing skill to confirm the override is active. For pi, instruct the user to start a new pi session in the project root, run `/skill:<one extended skill>`, and ask the agent whether a `<project_extension>` block for that skill is in its context; if the user reports none, report the skill and the extension file path it was expected from, and report the setup as incomplete. In re-sync mode on an unchanged project, report that no changes were proposed.

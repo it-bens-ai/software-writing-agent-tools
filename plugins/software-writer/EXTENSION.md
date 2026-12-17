@@ -13,14 +13,16 @@ To overrule an opinion beyond what the contract exposes, copy the plugin. Do not
 
 ## Extension Files
 
-One file per skill in the project, holding everything that skill's extension contributes:
+One file per skill in the project, holding everything that skill's extension contributes. The files sit in one extension directory, `<root>/extensions/software-writer/`, where `<root>` is `.agents`, `.pi`, or `.claude`:
 
 ```
-.claude/extensions/software-writer/writing-code.md
-.claude/extensions/software-writer/writing-tests.md
-.claude/extensions/software-writer/writing-docs.md
-.claude/extensions/software-writer/sweeping-dead-code.md
+.agents/extensions/software-writer/writing-code.md
+.agents/extensions/software-writer/writing-tests.md
+.agents/extensions/software-writer/writing-docs.md
+.agents/extensions/software-writer/sweeping-dead-code.md
 ```
+
+The first root in the order `.agents`, `.pi`, `.claude` whose `extensions/software-writer/` directory exists supplies the files for all four skills. Files under the other roots are not read, even for a skill the chosen directory has no file for. When more than one root has the directory, Claude Code and pi warn on every invocation of the four skills and name each directory found. The setup skill writes to `.agents`.
 
 Only sections with entries appear, and a skill with nothing to add gets no file. The file's existence is the opt-in, so delivery activates per skill only when its file exists. On Claude Code and pi, a missing file or one that holds only whitespace delivers nothing and raises no warning.
 
@@ -48,7 +50,7 @@ Failures and uncovered cases are listed in the plugin's [README](./README.md#ext
 
 ### Claude Code
 
-The plugin ships its own delivery, so projects carry no delivery configuration. A `PostToolUse` hook (Skill tool invocations) and a `UserPromptSubmit` hook (slash invocations) run `hooks/scripts/inject-extension.sh`. The script stays silent unless one of the four skills is invoked and the project has a matching extension file that holds more than whitespace.
+The plugin ships its own delivery, so projects carry no delivery configuration. A `PostToolUse` hook (Skill tool invocations) and a `UserPromptSubmit` hook (slash invocations) run `hooks/scripts/inject-extension.sh`. The script stays silent unless one of the four skills is invoked and the project has an extension directory under `CLAUDE_PROJECT_DIR`. It delivers the skill's file from that directory when the file holds more than whitespace. It shows the warning about several extension directories as the hook's `systemMessage`, or on stderr before the error when it fails.
 
 The script wraps the file content in a structural envelope. The envelope states what the block is, which skill it belongs to, and whether that skill's body is loaded yet:
 
@@ -69,13 +71,13 @@ The content inside <extension_content> is this project's registered extension fo
 
 Delivery is a committed root `AGENTS.override.md` that carries one `<project_extension>` block per extended skill. Codex runs the shipped hooks but never sets `CLAUDE_PROJECT_DIR`. `inject-extension.sh` therefore self-gates to nothing there, and delivery flows entirely through the override.
 
-Codex reads `@path` references inside AGENTS files as literal strings, so the block holds the bare file path in `<extension_path>`. Its handling instructions say when to read the file. The agent reads it before executing the skill's workflow, or when a step first cites a named value or workflow position the file defines. The instructions list the assigned names.
+Codex reads `@path` references inside AGENTS files as literal strings, so the block holds the bare file path in `<extension_path>`. The path names the file in the extension directory the setup skill chose. Its handling instructions say when to read the file. The agent reads it before executing the skill's workflow, or when a step first cites a named value or workflow position the file defines. The instructions list the assigned names.
 
 `position` is always `before-skill-body`, because the override sits in context from session start. Codex does not stack AGENTS files, and the override replaces the root `AGENTS.md`. Whenever a root `AGENTS.md` exists, the override must begin with an explicit instruction to read it. The skill bodies work with or without the envelope.
 
 ### pi
 
-The npm package's extension looks for `.claude/extensions/software-writer/<skill>.md` in pi's working directory and its parents. The search stops at the git root (the first directory that contains `.git`), or at the filesystem root when no directory does. It uses the first matching path. Both load paths use the same `after-skill-body` envelope as Claude Code's `PostToolUse` hook.
+The npm package's extension looks for an extension directory in pi's working directory and its parents. The search stops at the git root (the first directory that contains `.git`), or at the filesystem root when no directory does. The nearest directory that holds an extension directory under any root supplies all four skills, so a nearer directory without a skill's file hides a farther file for that skill. Both load paths use the same `after-skill-body` envelope as Claude Code's `PostToolUse` hook.
 
 When the model reads one of the four skills' own `SKILL.md` files from the first line, the extension appends the envelope to the result. For `/skill:<name>`, the extension adds the envelope as a hidden message after the expanded skill.
 
@@ -110,7 +112,7 @@ An extension file may point at further project files instead of inlining their c
 
 Two rules make references work:
 
-- Cite documentation surfaces only. A cited file MUST be a project documentation surface, registered in `docs.surfaces` or proposed for registration in the same change. The extension file points, and the docs surface owns the facts, as the single-owner invariant of `writing-docs` requires. No shadow tree of agent-only reference files under `.claude/`.
+- Cite documentation surfaces only. A cited file MUST be a project documentation surface, registered in `docs.surfaces` or proposed for registration in the same change. The extension file points, and the docs surface owns the facts, as the single-owner invariant of `writing-docs` requires. No shadow tree of agent-only reference files under `.agents/`, `.pi/`, or `.claude/`.
 - Cite imperatively, with a path. A reference is an instruction, not a mention: "Before choosing a fixture source, read `docs/testing.md` §Fixtures." A bare "see docs/testing.md" carries no instruction about when.
 
 Inline content that outgrows a few lines per entry is content humans also need. Move it to a docs surface and point at it. Content with no human audience stays inline, and there is no third home.
@@ -191,7 +193,7 @@ Assign `tests.skip_subjects` as an indented list. A path glob uses slash-separat
 
 ## Example: Registering a Code Framework
 
-A framework such as Symfony sits on top of a language the plugin already carries a reference for. The language reference keeps owning the language's documentation sources and doc-comment convention. The framework's own conventions enter through `.claude/extensions/software-writer/writing-code.md`.
+A framework such as Symfony sits on top of a language the plugin already carries a reference for. The language reference keeps owning the language's documentation sources and doc-comment convention. The framework's own conventions enter through the project's `writing-code.md` extension file.
 
 What each name carries for a framework of this shape:
 

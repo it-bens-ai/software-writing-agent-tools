@@ -1,4 +1,4 @@
-import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, realpathSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,6 +20,9 @@ const SKILL_FILES = SKILLS.map((skill) => {
 // Match the opening line of a pi expansion such as /skill:writing-code, including its source file,
 // for example `<skill name="writing-code" location="/…/skills/writing-code/SKILL.md">` and its line break.
 const SKILL_BLOCK_START = new RegExp(`^<skill name="(${SKILLS.join("|")})" location="([^"]+)">\n`);
+// Extension roots in precedence order. The first root that holds EXTENSION_SUBDIRECTORY serves every skill.
+const EXTENSION_ROOTS = [".agents", ".pi", ".claude"] as const;
+const EXTENSION_SUBDIRECTORY = path.join("extensions", "software-writer");
 // Match the spaces pi normalizes in read paths, including non-breaking and narrow non-breaking spaces.
 const UNICODE_SPACES = /[\u{A0}\u{2000}-\u{200A}\u{202F}\u{205F}\u{3000}]/gu;
 
@@ -72,25 +75,39 @@ function doesPathExist(file: string): boolean {
   try {
     return lstatSync(file, { throwIfNoEntry: false }) !== undefined;
   } catch (error) {
-    // A regular file named .claude blocks this candidate, not the search in parent directories.
-    if (hasErrorCode(error, "ENOTDIR")) {
-      return false;
-    }
     throw new ExtensionFileError(file, error);
   }
 }
 
-function findExtensionFile(cwd: string, skill: Skill): string | undefined {
-  const relativePath = path.join(".claude", "extensions", "software-writer", `${skill}.md`);
+function isDirectory(directory: string): boolean {
+  try {
+    return statSync(directory, { throwIfNoEntry: false })?.isDirectory() === true;
+  } catch (error) {
+    // A regular file named like a root blocks this candidate, not the search in parent directories.
+    if (hasErrorCode(error, "ENOTDIR")) {
+      return false;
+    }
+    throw new ExtensionFileError(directory, error);
+  }
+}
+
+/**
+Returns the extension directories in the nearest directory, starting at `cwd`, that holds at least one,
+in root precedence order. Returns an empty list when there is none. The search ends at the first
+directory that contains `.git`, or at the filesystem root.
+*/
+function findExtensionDirectories(cwd: string): string[] {
   let directory = path.resolve(cwd);
   for (;;) {
-    const candidate = path.join(directory, relativePath);
-    if (doesPathExist(candidate)) {
-      return candidate;
+    const found = EXTENSION_ROOTS.map((root) => path.join(directory, root, EXTENSION_SUBDIRECTORY)).filter((candidate) =>
+      isDirectory(candidate),
+    );
+    if (found.length > 0) {
+      return found;
     }
     const parent = path.dirname(directory);
     if (parent === directory || doesPathExist(path.join(directory, ".git"))) {
-      return undefined;
+      return [];
     }
     directory = parent;
   }
@@ -137,19 +154,6 @@ ${content.slice(0, end)}
 </project_extension>`;
 }
 
-function loadExtensionFile(cwd: string, skill: Skill): string | undefined {
-  const file = findExtensionFile(cwd, skill);
-  if (file === undefined) {
-    return undefined;
-  }
-  try {
-    const content = readExtensionFile(file);
-    return content === undefined ? undefined : envelope(skill, content);
-  } catch (error) {
-    throw new ExtensionFileError(file, error);
-  }
-}
-
 function warn(ctx: ExtensionContext, message: string): void {
   if (ctx.hasUI) {
     ctx.ui.notify(message, "warning");
@@ -158,10 +162,30 @@ function warn(ctx: ExtensionContext, message: string): void {
   process.stderr.write(`${message}\n`);
 }
 
+function loadExtensionFile(ctx: ExtensionContext, skill: Skill): string | undefined {
+  const [directory, ...ignored] = findExtensionDirectories(ctx.cwd);
+  if (directory === undefined) {
+    return undefined;
+  }
+  if (ignored.length > 0) {
+    warn(
+      ctx,
+      `software-writer: extension directories found at ${[directory, ...ignored].join(", ")}; using ${directory}. Remove the others.`,
+    );
+  }
+  const file = path.join(directory, `${skill}.md`);
+  try {
+    const content = readExtensionFile(file);
+    return content === undefined ? undefined : envelope(skill, content);
+  } catch (error) {
+    throw new ExtensionFileError(file, error);
+  }
+}
+
 // Pi discards a throwing handler's result, so an extension file failure warns the user and returns the same error text for the model.
 function delivery(ctx: ExtensionContext, skill: Skill): { isError: boolean; text: string } | undefined {
   try {
-    const text = loadExtensionFile(ctx.cwd, skill);
+    const text = loadExtensionFile(ctx, skill);
     return text === undefined ? undefined : { isError: false, text };
   } catch (error) {
     if (!(error instanceof ExtensionFileError)) {
