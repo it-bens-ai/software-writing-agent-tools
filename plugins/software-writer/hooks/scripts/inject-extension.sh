@@ -1,10 +1,12 @@
 #!/bin/bash
 set -euo pipefail
 
+WARNING=""
+
 fail() {
-    # A failure must not hide the warning about several extension directories.
-    [[ -z "${WARNING:-}" ]] || printf '%s\n' "$WARNING" >&2
     printf 'inject-extension: %s\n' "$1" >&2
+    # After the error, because Claude Code can cut off long stderr.
+    [[ -z "$WARNING" ]] || printf '%s\n' "$WARNING" >&2
     exit 1
 }
 
@@ -54,23 +56,42 @@ else
     TIMING="The skill body has not been loaded yet — do not act on anything below now."
 fi
 
+# Prints why the path cannot be checked, or nothing when it can. `-d` alone reads an
+# unsearchable or dangling path as absent, which would hand the skill a lower root's file.
+lookup_error() {
+    local path="$1" part
+    for part in "${path%/extensions/software-writer}" "${path%/software-writer}" "$path"; do
+        if [[ -L "$part" && ! -e "$part" ]]; then
+            printf 'symlink that does not resolve to an existing path: %s' "$part"
+            return
+        fi
+        if [[ -d "$part" && ! -x "$part" ]]; then
+            printf 'directory is not searchable: %s' "$part"
+            return
+        fi
+    done
+}
+
 # Extension roots in precedence order. The first root that holds extensions/software-writer/
-# serves every skill, so one project's extension files never mix roots.
+# serves every skill, so one project's extension files never mix roots. A root that cannot be
+# checked fails only before that root is found; after it, the root cannot win.
 FOUND=()
 for root in .agents .pi .claude; do
-    if [[ -d "${CLAUDE_PROJECT_DIR}/${root}/extensions/software-writer" ]]; then
-        FOUND+=("${CLAUDE_PROJECT_DIR}/${root}/extensions/software-writer")
+    CANDIDATE="${CLAUDE_PROJECT_DIR}/${root}/extensions/software-writer"
+    ERROR=$(lookup_error "$CANDIDATE")
+    if [[ -n "$ERROR" ]]; then
+        [[ ${#FOUND[@]} -gt 0 ]] || fail "extension directory cannot be checked: ${ERROR}"
+    elif [[ -d "$CANDIDATE" ]]; then
+        FOUND+=("$CANDIDATE")
     fi
 done
 [[ ${#FOUND[@]} -gt 0 ]] || exit 0
 
-WARNING=""
 if [[ ${#FOUND[@]} -gt 1 ]]; then
     printf -v JOINED '%s, ' "${FOUND[@]}"
     WARNING="software-writer: extension directories found at ${JOINED%, }; using ${FOUND[0]}. Remove the others."
 fi
 
-# Ends the hook without an envelope, still showing the warning about several roots.
 finish_without_extension() {
     [[ -z "$WARNING" ]] || jq -n --arg warning "$WARNING" '{systemMessage: $warning}'
     exit 0

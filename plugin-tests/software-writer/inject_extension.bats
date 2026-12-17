@@ -9,6 +9,11 @@ setup() {
     common_setup
 }
 
+teardown() {
+    # Tests that remove search permission would otherwise block the temp directory cleanup.
+    chmod -R u+rwx "${BATS_TEST_TMPDIR}" 2>/dev/null || true
+}
+
 # =============================================================================
 # GATING TESTS - silent no-op (exit 0, no output)
 # =============================================================================
@@ -24,6 +29,14 @@ setup() {
 # bats test_tags=gating
 @test "post-tool-use: ignores software-writer skill without extension file" {
     run_post_tool_use "software-writer:writing-tests"
+    assert_success
+    assert_output ""
+}
+
+# bats test_tags=gating
+@test "post-tool-use: ignores an extension directory without the skill's file" {
+    make_extension "writing-tests" "Rules for tests only."
+    run_post_tool_use "software-writer:writing-code"
     assert_success
     assert_output ""
 }
@@ -295,7 +308,7 @@ Run the project's dead-code target only."
 }
 
 # bats test_tags=roots
-@test "post-tool-use: prefers .agents over .pi and warns with both directories" {
+@test "post-tool-use: prefers .agents over .pi, naming both directories in the warning" {
     make_extension "writing-code" "Rules from agents." ".agents"
     make_extension "writing-code" "Rules from pi." ".pi"
     run_post_tool_use "software-writer:writing-code"
@@ -309,7 +322,7 @@ Run the project's dead-code target only."
 }
 
 # bats test_tags=roots
-@test "post-tool-use: prefers .pi over .claude and warns with both directories" {
+@test "post-tool-use: prefers .pi over .claude, naming both directories in the warning" {
     make_extension "writing-tests" "Rules from pi." ".pi"
     make_extension "writing-tests" "Rules from claude." ".claude"
     run_post_tool_use "software-writer:writing-tests"
@@ -338,13 +351,14 @@ Run the project's dead-code target only."
 }
 
 # bats test_tags=roots
-@test "post-tool-use: a higher root without the skill's file hides the lower root's file and warns" {
+@test "post-tool-use: a higher root without the skill's file hides the lower root's file" {
     make_extension "writing-tests" "Rules for tests only." ".agents"
     make_extension "writing-code" "Rules from claude." ".claude"
     run_post_tool_use "software-writer:writing-code"
     assert_success
 
-    assert_output "$(jq -n --arg warning "software-writer: extension directories found at $(extension_dir .agents), $(extension_dir .claude); using $(extension_dir .agents). Remove the others." '{systemMessage: $warning}')"
+    printf '%s' "$output" | jq -e --arg warning "software-writer: extension directories found at $(extension_dir .agents), $(extension_dir .claude); using $(extension_dir .agents). Remove the others." \
+        '. == {systemMessage: $warning}'
 }
 
 # bats test_tags=roots
@@ -354,7 +368,8 @@ Run the project's dead-code target only."
     run_user_prompt "/software-writer:writing-code"
     assert_success
 
-    assert_output "$(jq -n --arg warning "software-writer: extension directories found at $(extension_dir .pi), $(extension_dir .claude); using $(extension_dir .pi). Remove the others." '{systemMessage: $warning}')"
+    printf '%s' "$output" | jq -e --arg warning "software-writer: extension directories found at $(extension_dir .pi), $(extension_dir .claude); using $(extension_dir .pi). Remove the others." \
+        '. == {systemMessage: $warning}'
 }
 
 # bats test_tags=roots
@@ -372,13 +387,83 @@ Run the project's dead-code target only."
 }
 
 # bats test_tags=roots,failure
-@test "post-tool-use: a failure under the chosen root keeps the warning about several roots" {
+@test "post-tool-use: a failure under the chosen root prints the warning about several roots after the error" {
     mkdir -p "$(extension_dir .agents)/writing-code.md"
     make_extension "writing-code" "Rules from claude." ".claude"
     run_post_tool_use "software-writer:writing-code"
     assert_failure 1
-    assert_output "software-writer: extension directories found at $(extension_dir .agents), $(extension_dir .claude); using $(extension_dir .agents). Remove the others.
-inject-extension: extension path exists but is not a regular file: $(extension_dir .agents)/writing-code.md"
+    assert_output "inject-extension: extension path exists but is not a regular file: $(extension_dir .agents)/writing-code.md
+software-writer: extension directories found at $(extension_dir .agents), $(extension_dir .claude); using $(extension_dir .agents). Remove the others."
+}
+
+# bats test_tags=roots,failure
+@test "post-tool-use: fails when a higher root's extensions directory is not searchable" {
+    (( EUID != 0 )) || skip "root searches directories regardless of mode"
+    mkdir -p "${CLAUDE_PROJECT_DIR}/.agents/extensions"
+    make_extension "writing-code" "Rules from claude." ".claude"
+    chmod 000 "${CLAUDE_PROJECT_DIR}/.agents/extensions"
+    run_post_tool_use "software-writer:writing-code"
+    assert_failure 1
+    assert_output "inject-extension: extension directory cannot be checked: directory is not searchable: ${CLAUDE_PROJECT_DIR}/.agents/extensions"
+}
+
+# bats test_tags=roots,failure
+@test "user-prompt: fails when a higher root is a symlink to a missing target" {
+    ln -s "${CLAUDE_PROJECT_DIR}/missing-root" "${CLAUDE_PROJECT_DIR}/.pi"
+    make_extension "writing-code" "Rules from claude." ".claude"
+    run_user_prompt "/software-writer:writing-code"
+    assert_failure 1
+    assert_output "inject-extension: extension directory cannot be checked: symlink that does not resolve to an existing path: ${CLAUDE_PROJECT_DIR}/.pi"
+}
+
+# bats test_tags=roots,failure
+@test "post-tool-use: fails when the chosen extension directory is not searchable" {
+    (( EUID != 0 )) || skip "root searches directories regardless of mode"
+    make_extension "writing-code" "Rules from agents."
+    chmod 000 "$(extension_dir)"
+    run_post_tool_use "software-writer:writing-code"
+    assert_failure 1
+    assert_output "inject-extension: extension directory cannot be checked: directory is not searchable: $(extension_dir)"
+}
+
+# bats test_tags=roots
+@test "post-tool-use: ignores a lower root that cannot be checked once a higher root is found" {
+    (( EUID != 0 )) || skip "root searches directories regardless of mode"
+    make_extension "writing-code" "Rules from agents."
+    mkdir -p "${CLAUDE_PROJECT_DIR}/.claude/extensions"
+    chmod 000 "${CLAUDE_PROJECT_DIR}/.claude/extensions"
+    run_post_tool_use "software-writer:writing-code"
+    assert_success
+
+    printf '%s' "$output" | jq -e 'has("systemMessage") | not'
+    local context
+    context=$(printf '%s' "$output" | jq -r '.hookSpecificOutput.additionalContext')
+    [[ "$context" == *$'<extension_content>\nRules from agents.\n</extension_content>'* ]] || false
+}
+
+# bats test_tags=roots
+@test "post-tool-use: leaves an unsearchable lower extension directory out of the warning" {
+    (( EUID != 0 )) || skip "root searches directories regardless of mode"
+    make_extension "writing-code" "Rules from agents."
+    mkdir -p "$(extension_dir .claude)"
+    chmod 000 "$(extension_dir .claude)"
+    run_post_tool_use "software-writer:writing-code"
+    assert_success
+
+    printf '%s' "$output" | jq -e 'has("systemMessage") | not'
+}
+
+# bats test_tags=roots
+@test "post-tool-use: delivers from an extension directory that is a symlink to a directory" {
+    mkdir -p "${CLAUDE_PROJECT_DIR}/shared-extension" "${CLAUDE_PROJECT_DIR}/.agents/extensions"
+    printf '%s\n' "Rules through the symlink." > "${CLAUDE_PROJECT_DIR}/shared-extension/writing-code.md"
+    ln -s "${CLAUDE_PROJECT_DIR}/shared-extension" "$(extension_dir)"
+    run_post_tool_use "software-writer:writing-code"
+    assert_success
+
+    local context
+    context=$(printf '%s' "$output" | jq -r '.hookSpecificOutput.additionalContext')
+    [[ "$context" == *$'<extension_content>\nRules through the symlink.\n</extension_content>'* ]] || false
 }
 
 # =============================================================================

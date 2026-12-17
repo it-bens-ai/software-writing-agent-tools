@@ -1,4 +1,4 @@
-import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { accessSync, closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -81,7 +81,26 @@ function doesPathExist(file: string): boolean {
 
 function isDirectory(directory: string): boolean {
   try {
-    return statSync(directory, { throwIfNoEntry: false })?.isDirectory() === true;
+    const stats = statSync(directory, { throwIfNoEntry: false });
+    if (stats === undefined) {
+      // A dangling symlink at the root, `extensions`, or the directory itself breaks the path.
+      const parts = [path.dirname(path.dirname(directory)), path.dirname(directory), directory];
+      const dangling = parts.find(
+        (part) =>
+          lstatSync(part, { throwIfNoEntry: false })?.isSymbolicLink() === true &&
+          statSync(part, { throwIfNoEntry: false }) === undefined,
+      );
+      if (dangling !== undefined) {
+        throw new Error(`${dangling} is a symbolic link whose target does not exist`);
+      }
+      return false;
+    }
+    if (!stats.isDirectory()) {
+      return false;
+    }
+    // An unsearchable directory would hide its files, so it counts as a lookup error, as in the hook.
+    accessSync(directory, constants.X_OK);
+    return true;
   } catch (error) {
     // A regular file named like a root blocks this candidate, not the search in parent directories.
     if (hasErrorCode(error, "ENOTDIR")) {
@@ -91,17 +110,30 @@ function isDirectory(directory: string): boolean {
   }
 }
 
-/**
-Returns the extension directories in the nearest directory, starting at `cwd`, that holds at least one,
-in root precedence order. Returns an empty list when there is none. The search ends at the first
-directory that contains `.git`, or at the filesystem root.
-*/
+// In root precedence order. A root that cannot be checked throws only before the first extension
+// directory is found; after it, the root cannot be chosen, so it is left out.
+function extensionDirectoriesIn(directory: string): string[] {
+  const found: string[] = [];
+  for (const root of EXTENSION_ROOTS) {
+    const candidate = path.join(directory, root, EXTENSION_SUBDIRECTORY);
+    try {
+      if (isDirectory(candidate)) {
+        found.push(candidate);
+      }
+    } catch (error) {
+      if (found.length === 0) {
+        throw error;
+      }
+    }
+  }
+  return found;
+}
+
+// The nearest directory with an extension directory wins; the search stops at the git root.
 function findExtensionDirectories(cwd: string): string[] {
   let directory = path.resolve(cwd);
   for (;;) {
-    const found = EXTENSION_ROOTS.map((root) => path.join(directory, root, EXTENSION_SUBDIRECTORY)).filter((candidate) =>
-      isDirectory(candidate),
-    );
+    const found = extensionDirectoriesIn(directory);
     if (found.length > 0) {
       return found;
     }

@@ -12,7 +12,7 @@
   - `registerOnFakePi(extension)` in `plugin-tests/software-writer/pi/fake-pi.ts`: records the extension's event handlers.
   - `createReadTool(cwd)` from `@earendil-works/pi-coding-agent`: real read results for `tool_result` events.
   - `plugin-tests/test_helper/common_setup.bash`: `REPO_ROOT` and the bats-support and bats-assert loads.
-  - `plugin-tests/software-writer/test_helper/common_setup.bash`: `common_setup`, `make_extension`, `run_post_tool_use`, `run_user_prompt`, `SCRIPT`.
+  - `plugin-tests/software-writer/test_helper/common_setup.bash`: `common_setup`, `extension_dir [root]` (default `.agents`), `make_extension skill content [root]`, `run_post_tool_use`, `run_user_prompt`, `SCRIPT`.
   - `plugin-tests/software-writer/fixtures/pi/driver.ts`: the scripted offline model for `plugin-tests/software-writer/pi_e2e.bats`.
 - `tests.parallelism` = `node --test` runs each test file in its own process and runs several files concurrently; tests inside one file run sequentially. BATS runs files and tests serially. `setup_file` in `plugin-tests/software-writer/pi_e2e.bats` runs its pi scenarios as concurrent background jobs, each with its own project directory, `HOME`, and `PI_CODING_AGENT_DIR`.
 

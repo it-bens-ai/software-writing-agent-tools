@@ -7,9 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The skill keeps the project's existing extension directory under `.agents`, `.pi`, or `.claude`. When more than one exists, the skill asks which to use and which files to merge into it. The plan you approve lists the merges and the deletion of the other directories.
+
 ### Changed
 
-- A new setup writes the extension files to `.agents/extensions/software-writer/` instead of `.claude/extensions/software-writer/`. Re-sync mode keeps the project's existing extension directory under `.agents`, `.pi`, or `.claude`. When more than one exists, the skill asks which to keep, merges only the files you approve, and deletes the others only with your approval.
+- A new setup writes the extension files to `.agents/extensions/software-writer/` instead of `.claude/extensions/software-writer/`.
 - The README follows the Purpose / Public API / Contracts / Quirks / Tests shape and gains a Tests section. It points to the root README for the install commands, the invocation per host, and the pi floor.
 
 ## [4.0.0] - 2026-12-17

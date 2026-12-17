@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Extension files can live under `.agents/extensions/software-writer/` or `.pi/extensions/software-writer/` as well as `.claude/extensions/software-writer/`. The first of `.agents`, `.pi`, `.claude` whose `extensions/software-writer/` directory exists supplies the files for all four skills. Existing `.claude` setups keep working unchanged.
 - When more than one of these directories exists, Claude Code and pi warn on every invocation of the four skills, name each directory found, and use the first.
+- Delivery fails when a root, its `extensions` directory, or its `extensions/software-writer/` directory cannot be searched or is a symlink that does not resolve, unless a higher root has an extension directory. A lower root in that state is skipped and not named in the warning.
 
 ### Changed
 
