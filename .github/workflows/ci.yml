@@ -115,7 +115,7 @@ jobs:
             fi
           done
 
-      # The pi end-to-end suite reads JSON with jq.
+      # The hook parity test in the Node tests and the pi end-to-end suite read JSON with jq.
       - name: Install jq
         run: sudo apt-get update && sudo apt-get install -y jq
 
