@@ -1,4 +1,4 @@
-import { accessSync, closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -71,11 +71,22 @@ function hasErrorCode(error: unknown, code: string): boolean {
   return error instanceof Error && "code" in error && error.code === code;
 }
 
-// lstat counts a broken symlink, so a broken extension directory fails as the chosen one instead of
-// handing the skill a lower root's file. A path that cannot be reached counts as absent, as in the hook.
 function doesPathExist(file: string): boolean {
   try {
     return lstatSync(file, { throwIfNoEntry: false }) !== undefined;
+  } catch (error) {
+    // A regular file named .claude blocks this candidate, not the search in parent directories.
+    if (hasErrorCode(error, "ENOTDIR")) {
+      return false;
+    }
+    throw new ExtensionFileError(file, error);
+  }
+}
+
+// Anything that is not a directory, or cannot be checked, counts as no extension directory.
+function isDirectory(candidate: string): boolean {
+  try {
+    return statSync(candidate).isDirectory();
   } catch {
     return false;
   }
@@ -83,19 +94,8 @@ function doesPathExist(file: string): boolean {
 
 function extensionDirectoriesIn(directory: string): string[] {
   return EXTENSION_ROOTS.map((root) => path.join(directory, root, EXTENSION_SUBDIRECTORY)).filter((candidate) =>
-    doesPathExist(candidate),
+    isDirectory(candidate),
   );
-}
-
-function assertSearchableDirectory(directory: string): void {
-  try {
-    if (!statSync(directory).isDirectory()) {
-      throw new Error("it is not a directory");
-    }
-    accessSync(directory, constants.X_OK);
-  } catch (error) {
-    throw new ExtensionFileError(directory, new Error("it is not a searchable directory", { cause: error }));
-  }
 }
 
 // The nearest directory with an extension directory wins; the search stops at the git root.
@@ -174,7 +174,6 @@ function loadExtensionFile(ctx: ExtensionContext, skill: Skill): string | undefi
       `software-writer: extension directories found at ${[directory, ...ignored].join(", ")}; using ${directory}. Remove the others.`,
     );
   }
-  assertSearchableDirectory(directory);
   const file = path.join(directory, `${skill}.md`);
   try {
     const content = readExtensionFile(file);

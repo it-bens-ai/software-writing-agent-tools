@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- The skill keeps the project's existing extension directory under `.agents`, `.pi`, or `.claude`. When more than one exists, or the path there is not a directory, it lists them, recommends the first in the order `.agents`, `.pi`, `.claude`, and stops without writing until you keep only one.
+- The skill keeps the project's existing extension directory under `.agents`, `.pi`, or `.claude`. When more than one exists, it lists them, recommends the first in the order `.agents`, `.pi`, `.claude`, and stops without writing until you keep only one.
 
 ### Changed
 

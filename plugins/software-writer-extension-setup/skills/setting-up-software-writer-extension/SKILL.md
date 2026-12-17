@@ -26,7 +26,7 @@ digraph setting_up {
     "Extension directories present?" [shape=diamond];
     "Use .agents/extensions/software-writer/" [shape=box];
     "Use the existing directory" [shape=box];
-    "List the paths, recommend the first directory, and ask the user to keep only one" [shape=box];
+    "List the directories, recommend the first, and ask the user to keep only one" [shape=box];
     "Stop until the user resolves the extension directories" [shape=octagon, style=filled, fillcolor=red];
     "Extension files present?" [shape=diamond];
     "Step 2: Explore the codebase" [shape=box];
@@ -57,9 +57,9 @@ digraph setting_up {
     "pi 1.5.1 or newer and package listed?" -> "Tell the user to update pi or install the package" [label="no"];
     "Tell the user to update pi or install the package" -> "Report the setup as incomplete" -> "Package only under project packages?";
     "Extension directories present?" -> "Use .agents/extensions/software-writer/" [label="none"];
-    "Extension directories present?" -> "Use the existing directory" [label="one directory"];
-    "Extension directories present?" -> "List the paths, recommend the first directory, and ask the user to keep only one" [label="several, or one that is not a directory"];
-    "List the paths, recommend the first directory, and ask the user to keep only one" -> "Stop until the user resolves the extension directories";
+    "Extension directories present?" -> "Use the existing directory" [label="one"];
+    "Extension directories present?" -> "List the directories, recommend the first, and ask the user to keep only one" [label="several"];
+    "List the directories, recommend the first, and ask the user to keep only one" -> "Stop until the user resolves the extension directories";
     "Use .agents/extensions/software-writer/" -> "Extension files present?";
     "Use the existing directory" -> "Extension files present?";
     "Extension files present?" -> "Step 2: Explore the codebase" [label="no — fresh mode"];
@@ -89,11 +89,11 @@ Identify the active host. Use the Claude Code path when running in Claude Code, 
 
 On pi, run `pi --version` and `pi list`. If the version is older than 1.5.1, tell the user to update pi. Check that `pi list` shows `@it-bens-ai/software-writing-agent-tools`, the `it-bens-ai/software-writing-agent-tools` repository, or a local path whose `package.json` has that package name. If not, tell the user to run `pi install npm:@it-bens-ai/software-writing-agent-tools`. If either check fails, report the setup as incomplete until both checks pass, but continue. If the package appears only under project packages, tell the user that pi loads it only after they trust the project.
 
-Check for the extension directories `.agents/extensions/software-writer/`, `.pi/extensions/software-writer/`, and `.claude/extensions/software-writer/`, in this order. A path that exists counts, including a symlink to a missing target. Settle the extension directory for every later step:
+Check for the extension directories `.agents/extensions/software-writer/`, `.pi/extensions/software-writer/`, and `.claude/extensions/software-writer/`, in this order. Settle the extension directory for every later step:
 
 - **None exists.** Use `.agents/extensions/software-writer/`.
-- **One exists and it is a directory.** Use it. Do not move it to another root.
-- **Several exist, or the one that exists is not a directory.** List each path with what it is: a directory with the extension files it holds, a symlink with its target, or a file. Recommend keeping the first directory in the order above. Ask the user to keep exactly one directory, move any content they want from the others into it, and remove the others by hand. Change no file. Stop, and run this skill again once only one directory exists.
+- **One exists.** Use it. Do not move it to another root.
+- **Several exist.** List each with the extension files it holds. Recommend keeping the first in the order above. Ask the user to keep exactly one, move any content they want from the others into it, and remove the others by hand. Change no file. Stop, and run this skill again once only one exists.
 
 Run in **re-sync mode** if the extension directory holds an extension file for any of the four skills. Otherwise run in **fresh mode**.
 

@@ -382,123 +382,15 @@ Run the project's dead-code target only."
 software-writer: extension directories found at $(extension_dir .agents), $(extension_dir .claude); using $(extension_dir .agents). Remove the others."
 }
 
-# Root states built at .pi. Each row: id|description|outcome|lock path relative to the project|lock mode.
-# outcome: absent (the root does not count), fails (counts, and fails when chosen), delivers (counts).
-ROOT_STATES=(
-    "pi-unsearchable|.pi cannot be searched|absent|.pi|000"
-    "pi-dangling|.pi is a symlink to a missing target|absent||"
-    "pi-loop|.pi is a symlink loop|absent||"
-    "pi-file|.pi is a regular file|absent||"
-    "pi-link-empty|.pi links to a directory without an extension directory|absent||"
-    "extensions-unsearchable|.pi/extensions cannot be searched|absent|.pi/extensions|000"
-    "extensions-dangling|.pi/extensions is a symlink to a missing target|absent||"
-    "extensions-loop|.pi/extensions is a symlink loop|absent||"
-    "extensions-file|.pi/extensions is a regular file|absent||"
-    "dir-dangling|its extension directory is a symlink to a missing target|fails||"
-    "dir-loop|its extension directory is a symlink loop|fails||"
-    "dir-file|its extension directory is an executable regular file|fails||"
-    "dir-000|its extension directory has mode 000|fails|.pi/extensions/software-writer|000"
-    "dir-600|its extension directory is readable but not searchable|fails|.pi/extensions/software-writer|600"
-    "dir-311|its extension directory is searchable but not readable|delivers|.pi/extensions/software-writer|311"
-    "dir-link|its extension directory is a symlink to a directory|delivers||"
-    "pi-link-full|.pi links to a directory with an extension directory|delivers||"
-)
-
-# Build one root state at .pi in the fake project
-arrange_root_state() {
-    local project="$CLAUDE_PROJECT_DIR"
-    case "$1" in
-        pi-unsearchable|extensions-unsearchable|dir-000|dir-600|dir-311)
-            make_extension "writing-code" "Rules from pi." ".pi" ;;
-        pi-dangling) ln -s "missing" "${project}/.pi" ;;
-        pi-loop) ln -s ".pi" "${project}/.pi" ;;
-        pi-file) : > "${project}/.pi" ;;
-        pi-link-empty) mkdir -p "${project}/shared" && ln -s "shared" "${project}/.pi" ;;
-        extensions-dangling) mkdir -p "${project}/.pi" && ln -s "missing" "${project}/.pi/extensions" ;;
-        extensions-loop) mkdir -p "${project}/.pi" && ln -s "extensions" "${project}/.pi/extensions" ;;
-        extensions-file) mkdir -p "${project}/.pi" && : > "${project}/.pi/extensions" ;;
-        dir-dangling) mkdir -p "${project}/.pi/extensions" && ln -s "missing" "$(extension_dir .pi)" ;;
-        dir-loop) mkdir -p "${project}/.pi/extensions" && ln -s "software-writer" "$(extension_dir .pi)" ;;
-        # Executable, so only the directory check can reject it.
-        dir-file) mkdir -p "${project}/.pi/extensions" && : > "$(extension_dir .pi)" && chmod 755 "$(extension_dir .pi)" ;;
-        dir-link)
-            mkdir -p "${project}/shared-extension" "${project}/.pi/extensions"
-            printf '%s\n' "Rules from pi." > "${project}/shared-extension/writing-code.md"
-            ln -s "${project}/shared-extension" "$(extension_dir .pi)" ;;
-        pi-link-full)
-            mkdir -p "${project}/shared/extensions/software-writer"
-            printf '%s\n' "Rules from pi." > "${project}/shared/extensions/software-writer/writing-code.md"
-            ln -s "shared" "${project}/.pi" ;;
-        *) printf 'unknown root state: %s\n' "$1" >&2; return 1 ;;
-    esac
-}
-
-# Build the state, then apply its permission change; teardown undoes the change
-prepare_root_state() {
-    local id="$1" lock_path="$2" lock_mode="$3"
-    if [[ -n "$lock_path" ]]; then
-        (( EUID != 0 )) || skip "root searches directories regardless of mode"
-    fi
-    arrange_root_state "$id"
-    [[ -z "$lock_path" ]] || chmod "$lock_mode" "${CLAUDE_PROJECT_DIR}/${lock_path}"
-}
-
-# Print the expected warning for a chosen directory and the other directories found
-roots_warning() {
-    local joined
-    printf -v joined '%s, ' "$@"
-    printf 'software-writer: extension directories found at %s; using %s. Remove the others.' "${joined%, }" "$1"
-}
-
-# Assert a delivery of the given content, with the given warning or none
-assert_delivered() {
-    local content="$1" warning="$2"
+# bats test_tags=roots
+@test "post-tool-use: delivers from an extension directory that is a symlink to a directory" {
+    mkdir -p "${CLAUDE_PROJECT_DIR}/shared" "${CLAUDE_PROJECT_DIR}/.agents/extensions"
+    printf '%s\n' "Rules from the linked directory." > "${CLAUDE_PROJECT_DIR}/shared/writing-code.md"
+    ln -s "${CLAUDE_PROJECT_DIR}/shared" "$(extension_dir)"
+    run_post_tool_use "software-writer:writing-code"
     assert_success
-    printf '%s' "$output" | jq -e --arg content "$content" \
-        '.hookSpecificOutput.additionalContext | contains("<extension_content>\n" + $content + "\n</extension_content>")'
-    if [[ -z "$warning" ]]; then
-        printf '%s' "$output" | jq -e 'has("systemMessage") | not'
-    else
-        printf '%s' "$output" | jq -e --arg warning "$warning" '.systemMessage == $warning'
-    fi
+    printf '%s' "$output" | jq -e '.hookSpecificOutput.additionalContext | contains("<extension_content>\nRules from the linked directory.\n</extension_content>")'
 }
-
-root_state_as_chosen() {
-    local id="$1" outcome="$2"
-    make_extension "writing-code" "Rules from claude." ".claude"
-    prepare_root_state "$id" "$3" "$4"
-    run_post_tool_use "software-writer:writing-code"
-    local warning
-    warning=$(roots_warning "$(extension_dir .pi)" "$(extension_dir .claude)")
-    case "$outcome" in
-        absent) assert_delivered "Rules from claude." "" ;;
-        delivers) assert_delivered "Rules from pi." "$warning" ;;
-        fails)
-            assert_failure 1
-            assert_output "inject-extension: extension directory is not a searchable directory: $(extension_dir .pi)
-${warning}" ;;
-    esac
-}
-
-root_state_as_lower() {
-    local id="$1" outcome="$2"
-    make_extension "writing-code" "Rules from agents." ".agents"
-    prepare_root_state "$id" "$3" "$4"
-    run_post_tool_use "software-writer:writing-code"
-    if [[ "$outcome" == "absent" ]]; then
-        assert_delivered "Rules from agents." ""
-    else
-        assert_delivered "Rules from agents." "$(roots_warning "$(extension_dir .agents)" "$(extension_dir .pi)")"
-    fi
-}
-
-for row in "${ROOT_STATES[@]}"; do
-    IFS='|' read -r state_id state_description state_outcome state_lock_path state_lock_mode <<< "$row"
-    bats_test_function --tags roots --description "post-tool-use: when ${state_description} and .claude has the file, the hook follows the rule for the chosen root" \
-        -- root_state_as_chosen "$state_id" "$state_outcome" "$state_lock_path" "$state_lock_mode"
-    bats_test_function --tags roots --description "post-tool-use: when ${state_description} under a lower root, the hook delivers from .agents" \
-        -- root_state_as_lower "$state_id" "$state_outcome" "$state_lock_path" "$state_lock_mode"
-done
 
 # =============================================================================
 # CODEX HOST TESTS - no CLAUDE_PROJECT_DIR: self-gate silently

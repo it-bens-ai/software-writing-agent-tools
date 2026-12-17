@@ -56,13 +56,12 @@ else
     TIMING="The skill body has not been loaded yet — do not act on anything below now."
 fi
 
-# Extension roots in precedence order. The first root whose extensions/software-writer exists
-# serves every skill, so one project's extension files never mix roots. A broken path still
-# counts (-L), so it fails below instead of handing the skill a lower root's file.
+# Extension roots in precedence order. The first root whose extensions/software-writer is a
+# directory serves every skill, so one project's extension files never mix roots.
 FOUND=()
 for root in .agents .pi .claude; do
     CANDIDATE="${CLAUDE_PROJECT_DIR}/${root}/extensions/software-writer"
-    if [[ -e "$CANDIDATE" || -L "$CANDIDATE" ]]; then
+    if [[ -d "$CANDIDATE" ]]; then
         FOUND+=("$CANDIDATE")
     fi
 done
@@ -72,8 +71,6 @@ if [[ ${#FOUND[@]} -gt 1 ]]; then
     printf -v JOINED '%s, ' "${FOUND[@]}"
     WARNING="software-writer: extension directories found at ${JOINED%, }; using ${FOUND[0]}. Remove the others."
 fi
-
-[[ -d "${FOUND[0]}" && -x "${FOUND[0]}" ]] || fail "extension directory is not a searchable directory: ${FOUND[0]}"
 
 finish_without_extension() {
     [[ -z "$WARNING" ]] || jq -n --arg warning "$WARNING" '{systemMessage: $warning}'

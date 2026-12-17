@@ -22,7 +22,7 @@ One file per skill in the project, holding everything that skill's extension con
 .agents/extensions/software-writer/sweeping-dead-code.md
 ```
 
-The first root in the order `.agents`, `.pi`, `.claude` whose `extensions/software-writer` path exists and is reachable is chosen for all four skills. A symlink to a missing target counts as existing. A path under a `<root>` or `<root>/extensions` that is not a searchable directory is not reachable. Files under the other roots are not read, even for a skill the chosen directory has no file for.
+The first root in the order `.agents`, `.pi`, `.claude` whose `extensions/software-writer` is a directory is chosen for all four skills. Files under the other roots are not read, even for a skill the chosen directory has no file for.
 
 Only sections with entries appear, and a skill with nothing to add gets no file. The file's existence is the opt-in, so delivery activates per skill only when its file exists. On Claude Code and pi, a missing file or one that holds only whitespace delivers nothing.
 

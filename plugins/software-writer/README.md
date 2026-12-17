@@ -108,19 +108,17 @@ Delivery details:
 - pi builds the same `<project_extension>` envelope text as the Claude Code `PostToolUse` path.
 - The envelope text exists in `envelope()` in `pi/index.ts` and in `inject-extension.sh`. A change to it lands in both files, and `plugin-tests/software-writer/pi/index.test.ts` compares the two byte for byte.
 - Claude Code: a `tool_input` that is not an object counts as no skill invocation, and the script exits 0 without output.
-- Claude Code and pi: when more than one root has an extension directory, every invocation of the four skills warns with "software-writer: extension directories found at <directories>; using <directory>. Remove the others." Claude Code shows the warning as the hook's `systemMessage`, or on stderr after the error when the extension directory or file cannot be read. pi shows it in its interface or, when pi runs without one, on stderr.
+- Claude Code and pi: when more than one root has an extension directory, every invocation of the four skills warns with "software-writer: extension directories found at <directories>; using <directory>. Remove the others." Claude Code shows the warning as the hook's `systemMessage`, or on stderr after the error when the extension file cannot be read. pi shows it in its interface or, when pi runs without one, on stderr.
 
 **Refused.** Delivery fails loudly when a prerequisite is missing, the hook input is not one JSON object, or the extension path is broken.
 
 - Claude Code without `jq` on the path: the script fails on every prompt and every skill invocation. Its error is "inject-extension: jq is not on PATH; install jq to deliver software-writer extensions".
 - Claude Code with hook input that is not one JSON object: the script fails with "inject-extension: stdin is not valid JSON", "stdin holds <n> JSON values", or "stdin is not a JSON object: got <type>", each followed by "(expected one hook event object)".
-- Claude Code and pi: delivery fails when the chosen extension directory is not a searchable directory, for example a symlink to a missing target. Claude Code fails with "inject-extension: extension directory is not a searchable directory: <path>". pi reports it the way it reports an unreadable extension file.
 - Claude Code: the script fails and names the path when it is a symlink that does not resolve, not a regular file, or not readable.
 - pi: when the path exists but isn't a readable regular file, pi warns you with the path and reason. The warning appears in pi's interface or, when pi runs without one, on stderr. The extension adds the warning to the read result and marks the result as an error. On `/skill:<name>`, the hidden message carries the warning instead of the envelope.
 
-**Not covered.** In these cases the skill runs without its extension, or with a later root's extension, and nothing warns you.
+**Not covered.** In these pi cases the skill runs without its extension and nothing warns you.
 
-- Claude Code and pi: `<root>` or `<root>/extensions` is not a searchable directory, for example a regular file or a symlink that does not resolve. The host cannot reach that root's extension directory, so the root does not count.
 - If you enter `/skill:<name>` while the agent is working, pi queues the command. That run gets no extension. Send the command when the agent is idle.
 - If you install the package with `pi install -l`, pi loads it only after you trust the project.
 - A user or project skill with the same name as one of the four skills takes precedence. That skill gets no extension.
