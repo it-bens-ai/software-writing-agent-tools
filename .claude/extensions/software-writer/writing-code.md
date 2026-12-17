@@ -1,0 +1,32 @@
+## Named-value assignments
+
+- `project.stacks` = `typescript`, `bash`
+- `code.di_pattern` = The default export `softwareWriter(pi: ExtensionAPI)` in `plugins/software-writer/pi/index.ts` is the composition root: it registers the event handlers, and each handler receives pi's `ExtensionContext` (`cwd`, `hasUI`, `ui`) per event. Bash scripts take their input from arguments, stdin, and environment variables such as `CLAUDE_PROJECT_DIR`.
+- `code.export_conventions` = `plugins/software-writer/pi/index.ts` exports only its default extension factory, which pi loads through `pi.extensions` in `package.json`; every other symbol stays module-local. The pi extension imports `@earendil-works/*` packages only as types, because the npm package has no runtime dependencies.
+- `code.footgun_additions` =
+  | Trap | Do instead |
+  |---|---|
+  | pi discards a `tool_result` or `before_agent_start` handler's result when the handler throws | Catch the failure inside the handler, warn the user, and return the error text as the result, as `delivery()` in `plugins/software-writer/pi/index.ts` does |
+  | A `tool_result` handler result that sets `content` alone makes pi drop the read tool's `structuredContent` | Return `structuredContent: event.structuredContent` next to the replaced `content` |
+  | The `<project_extension>` envelope text exists twice: `envelope()` in `plugins/software-writer/pi/index.ts` and `plugins/software-writer/hooks/scripts/inject-extension.sh` | Change both in the same edit; the parity test in `plugin-tests/software-writer/pi/index.test.ts` compares them byte for byte |
+- `comments.preserve_patterns` =
+  - `// eslint-disable-next-line <rule> -- <reason>`
+  - `# shellcheck disable=<codes>`
+  - `// @ts-check`
+  - `# bats file_tags=<tags>` and `# bats test_tags=<tags>`
+  - `# vX.Y.Z` after a SHA-pinned `uses:` line in `.github/workflows/*.yml` (Renovate reads it)
+- `domain.terms` = extension file, envelope, `<project_extension>`, named value, workflow position, `Pre-Step-N`, `Post-Step-N`, reference-like extension, host, delivery, self-gate, fresh mode, re-sync mode, single-owner invariant
+- `docs.surfaces` =
+  | Surface | Owns | Shape | Single-owner |
+  |---|---|---|---|
+  | `README.md` | Pitch, component list, requirements, install commands per host, documentation index | Root README | enforced |
+  | `docs/development.md` | Host manifests and `package.json` `files`/`pi` fields, repository layout, test commands, CI, local validation | Reference guide, one `##` section per topic | enforced |
+  | `docs/releasing.md` | Version bumps, pre-release checklist, npm publishing | Reference guide, one `##` section per topic | enforced |
+  | `plugins/software-writer/README.md`, `plugins/software-writer-extension-setup/README.md` | One plugin's skills, behavior, pi support and supported versions | Module README | enforced |
+  | `plugins/software-writer/EXTENSION.md` | Extension contract: extension file layout, delivery per host, both mechanisms, reference-like extensions, recognized named values, project jargon | Reference guide, one `##` section per topic | enforced |
+  | `AGENTS.md`, `plugins/software-writer/AGENTS.md`, `plugins/software-writer-extension-setup/AGENTS.md` | Routing into the surfaces above and editing rules | LLM pointer file | enforced |
+  | `plugins/software-writer/CHANGELOG.md`, `plugins/software-writer-extension-setup/CHANGELOG.md` | Released changes per plugin | Keep a Changelog | exempt: each release entry restates the change it ships |
+
+## Post-Step-4
+
+When the edit changes the extension file path `.claude/extensions/software-writer/<skill>.md`, its lookup, or the envelope text in `plugins/software-writer/pi/index.ts` or `plugins/software-writer/hooks/scripts/inject-extension.sh`, read root `AGENTS.md` §Rules and update every file it names in the same change.
