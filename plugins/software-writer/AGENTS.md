@@ -11,9 +11,10 @@
 ## Navigation
 
 - `skills/<skill>/SKILL.md`: workflow, steps, and named-value defaults; the numeric style targets are the `docs.style` default in `skills/writing-docs/SKILL.md` Step 3
-- `skills/<skill>/references/`: universal rules and the per-language, per-framework, and per-tool references
+- `skills/writing-tests/references/`: `behavior.md` do/don't-test lists, seam patterns, preservation check, guard-clause procedure; `data.md` arrange-data sources; `shape.md` AAA and one-outcome rules; `independence.md` leak vectors
+- `skills/sweeping-dead-code/references/tools/<stack>.md`: `## Definition patterns` search commands; per dead-code tool the run command, never-pass flags, findings line, and cache note
+- `skills/<skill>/references/`: the other universal rules and the per-language and per-framework references
 - `EXTENSION.md`: extension contract and recognized named values
-- `hooks/hooks.json`: Claude Code delivery events and timeout
-- `hooks/scripts/inject-extension.sh`: Claude Code envelope, gates, and failures
+- `hooks/`: Claude Code delivery; `hooks.json` holds the events and timeout, `scripts/inject-extension.sh` the envelope, gates, and failures
 - `pi/index.ts`: pi delivery on skill reads and `/skill:<name>`, file lookup, and errors
 - `../../templates/`: sources of the synced reference copies
