@@ -2,7 +2,7 @@
 
 - `project.stacks` = `typescript`, `bash`
 - `code.di_pattern` = The default export `softwareWriter(pi: ExtensionAPI)` in `plugins/software-writer/pi/index.ts` is the composition root: it registers the event handlers, and each handler receives pi's `ExtensionContext` (`cwd`, `hasUI`, `ui`) per event. Bash scripts take their input from arguments, stdin, and environment variables such as `CLAUDE_PROJECT_DIR`.
-- `code.export_conventions` = `plugins/software-writer/pi/index.ts` exports only its default extension factory, which pi loads through `pi.extensions` in `package.json`; every other symbol stays module-local. The pi extension imports `@earendil-works/*` packages only as types, because the npm package has no runtime dependencies.
+- `code.export_conventions` = `plugins/software-writer/pi/index.ts` exports only its default extension factory, which pi loads through `pi.extensions` in `package.json`; every other symbol stays module-local. The pi extension imports `@earendil-works/*` packages only as types, because `package.json` declares no `dependencies`; `@earendil-works/pi-coding-agent` is a peer dependency that pi provides.
 - `code.footgun_additions` =
   | Trap | Do instead |
   |---|---|
@@ -14,8 +14,8 @@
   - `# shellcheck disable=<codes>`
   - `// @ts-check`
   - `# bats file_tags=<tags>` and `# bats test_tags=<tags>`
-  - `# vX.Y.Z` after a SHA-pinned `uses:` line in `.github/workflows/*.yml` (Renovate reads it)
-- `domain.terms` = extension file, envelope, `<project_extension>`, named value, workflow position, `Pre-Step-N`, `Post-Step-N`, reference-like extension, host, delivery, self-gate, fresh mode, re-sync mode, single-owner invariant
+  - `# <version>` after a SHA-pinned `uses:` line in `.github/workflows/*.yml` (Renovate reads it)
+- `domain.terms` = extension file, envelope, `<project_extension>`, named value, workflow position, `Pre-Step-N`, `Post-Step-N`, reference-like extension, delivery, self-gate, re-sync mode, single-owner invariant
 - `docs.surfaces` =
   | Surface | Owns | Shape | Single-owner |
   |---|---|---|---|
