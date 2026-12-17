@@ -29,4 +29,4 @@
 
 ## Post-Step-4
 
-When the edit changes the extension file path `.claude/extensions/software-writer/<skill>.md`, its lookup, or the envelope text in `plugins/software-writer/pi/index.ts` or `plugins/software-writer/hooks/scripts/inject-extension.sh`, read `plugins/software-writer/README.md` §Extension delivery and update every file it names in the same change.
+When the edit changes the extension file path `<root>/extensions/software-writer/<skill>.md`, the root order `.agents`, `.pi`, `.claude`, or its lookup, run the search in `plugins/software-writer/README.md` §Extension delivery and update, in the same change, each listed file the edit makes untrue. When the edit changes the envelope text in `plugins/software-writer/pi/index.ts` or `plugins/software-writer/hooks/scripts/inject-extension.sh`, change it in both files in the same edit.

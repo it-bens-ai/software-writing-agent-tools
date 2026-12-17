@@ -97,11 +97,18 @@ Every `dead` and `test-only` row goes through a refutation before the report lis
 
 ### Extension delivery
 
-**Handled.** Every host reads the same extension file, `.claude/extensions/software-writer/<skill>.md`, by the route `EXTENSION.md` §Delivery describes. A change to that path or its lookup lands in `hooks/scripts/inject-extension.sh`, `pi/index.ts`, the setup skill, and `EXTENSION.md` §Delivery in one change.
+**Handled.** Every host reads the skill's file from the project's extension directory, `<root>/extensions/software-writer/<skill>.md`, by the route `EXTENSION.md` §Delivery describes. `EXTENSION.md` §Extension Files says which root supplies the files. For a change to that path, the root order, or the lookup, review every file this search lists and update, in the same change, each one the change makes untrue:
+
+```sh
+git grep -lE 'extensions.{1,6}software-writer|\.agents.{1,8}\.pi.{1,8}\.claude' -- ':!*CHANGELOG.md'
+```
+
+Delivery details:
 
 - pi builds the same `<project_extension>` envelope text as the Claude Code `PostToolUse` path.
 - The envelope text exists in `envelope()` in `pi/index.ts` and in `inject-extension.sh`. A change to it lands in both files, and `plugin-tests/software-writer/pi/index.test.ts` compares the two byte for byte.
 - Claude Code: a `tool_input` that is not an object counts as no skill invocation, and the script exits 0 without output.
+- Claude Code and pi: when more than one root has an extension directory, every invocation of the four skills warns with "software-writer: extension directories found at <directories>; using <directory>. Remove the others." Claude Code shows the warning as the hook's `systemMessage`, or on stderr after the error when the extension file cannot be read. pi shows it in its interface or, when pi runs without one, on stderr.
 
 **Refused.** Delivery fails loudly when a prerequisite is missing, the hook input is not one JSON object, or the extension path is broken.
 
@@ -139,6 +146,12 @@ Every `dead` and `test-only` row goes through a refutation before the report lis
 ## Quirks
 
 None of the four skills pins a model or effort level, so they run on whatever model the session uses. `sweeping-dead-code` spawns its refutation subagents on the session's model and pins none.
+
+pi loads its own extensions from `.pi/extensions/`, so it treats that directory in its working directory as a project resource that needs trust. In interactive mode, a `.pi/extensions/software-writer/` directory makes pi ask whether you trust the project, unless a saved decision, an extension, a command-line option, or a `defaultProjectTrust` other than `ask` decides it. Print, JSON, and RPC modes do not ask. Trust does not change which extension files the package's pi extension reads.
+
+The Claude Code hook looks for extension directories only in `CLAUDE_PROJECT_DIR`. pi also searches the parent directories up to the git root, so the two hosts can pick different extension directories.
+
+Codex reads the extension file paths that `AGENTS.override.md` names and does not warn about several extension directories. After you move the extension directory to another root, run the setup skill again so the override names the new paths.
 
 ## Tests
 

@@ -32,8 +32,8 @@ body:
   - type: textarea
     id: extension
     attributes:
-      label: Extension file content
-      description: The content of .claude/extensions/software-writer/<skill>.md. Remove private content before posting.
+      label: Extension file path and content
+      description: The path and content of <root>/extensions/software-writer/<skill>.md, where <root> is .agents, .pi, or .claude. Remove private content before posting.
       render: markdown
     validations:
       required: true

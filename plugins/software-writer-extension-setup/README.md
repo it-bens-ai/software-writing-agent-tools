@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This plugin sets up a project to extend the `software-writer` skills (`writing-code`, `writing-tests`, `writing-docs`, `sweeping-dead-code`) in Claude Code, Codex, or pi. Its skill explores the codebase and drafts the per-skill extension content with you. It then writes one shared extension file per skill under `.claude/extensions/software-writer/`.
+This plugin sets up a project to extend the `software-writer` skills (`writing-code`, `writing-tests`, `writing-docs`, `sweeping-dead-code`) in Claude Code, Codex, or pi. Its skill explores the codebase and drafts the per-skill extension content with you. It then writes one shared extension file per skill under `.agents/extensions/software-writer/`, or under the `.pi` or `.claude` extension directory the project already uses.
 
 `software-writer` owns the extension contract in its [`EXTENSION.md`](../software-writer/EXTENSION.md) and ships the Claude Code and pi delivery itself. This plugin explores, drafts, and writes the extension content, and provides the Codex delivery. [Delivery](../software-writer/EXTENSION.md#delivery) describes how each host reaches the files.
 
@@ -16,7 +16,7 @@ The skill detects the active host and explores the project. It looks at stacks, 
 
 It writes these files in the target project:
 
-- `.claude/extensions/software-writer/writing-code.md`, `writing-tests.md`, `writing-docs.md`, `sweeping-dead-code.md`: one file per skill with a non-empty extension. Each holds named-value assignments and `## Pre-Step-N` / `## Post-Step-N` sections, the extension points the parent skills expose. The sections can include reference-like entries that cite project documentation surfaces read on demand.
+- `<root>/extensions/software-writer/writing-code.md`, `writing-tests.md`, `writing-docs.md`, `sweeping-dead-code.md`: one file per skill with a non-empty extension. Each holds named-value assignments and `## Pre-Step-N` / `## Post-Step-N` sections, the extension points the parent skills expose. The sections can include reference-like entries that cite project documentation surfaces read on demand. `<root>` is `.agents` for a new setup, or the root of the extension directory the project already has.
 - On Codex, a committed root `AGENTS.override.md` section with one `<project_extension>` block per extended skill.
 
 On Claude Code and pi, the skill writes no delivery configuration.
@@ -31,6 +31,7 @@ Re-sync mode runs when extension files already exist. The skill diffs every clai
 
 - It writes a file only for a skill whose extension is non-empty.
 - It keeps unrelated content in an existing `AGENTS.override.md` and does not duplicate its own section.
+- When the project has extension directories under more than one root, it lists them, recommends the first, and stops without writing until you keep only one.
 - It makes sure version control does not ignore these files. It does not commit them without your approval, and it reports untracked or uncommitted files as incomplete setup.
 
 **Refused.** The skill does not encode observed bad practices. A violation of a parent skill's opinion goes into an improvement-candidates report for you, not into an extension file.

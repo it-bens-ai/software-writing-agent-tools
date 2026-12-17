@@ -25,12 +25,20 @@ common_setup() {
     mkdir -p "${CLAUDE_PROJECT_DIR}"
 }
 
-# Write an extension file for a skill into the fake project
+# Print the extension directory under a root (default .agents) of the fake project
+extension_dir() {
+    local root="${1:-.agents}"
+    printf '%s\n' "${CLAUDE_PROJECT_DIR}/${root}/extensions/software-writer"
+}
+
+# Write an extension file for a skill into the fake project, under a root (default .agents)
 make_extension() {
     local skill="$1"
     local content="$2"
-    mkdir -p "${CLAUDE_PROJECT_DIR}/.claude/extensions/software-writer"
-    printf '%s\n' "$content" > "${CLAUDE_PROJECT_DIR}/.claude/extensions/software-writer/${skill}.md"
+    local dir
+    dir=$(extension_dir "${3:-.agents}")
+    mkdir -p "$dir"
+    printf '%s\n' "$content" > "${dir}/${skill}.md"
 }
 
 # Run the script in post-tool-use mode with a Skill tool_input

@@ -7,8 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Extension files can live under `.agents/extensions/software-writer/` or `.pi/extensions/software-writer/` as well as `.claude/extensions/software-writer/`. The first of `.agents`, `.pi`, `.claude` whose `extensions/software-writer` is a directory is chosen for all four skills. Existing `.claude` setups keep working.
+- When more than one root has an extension directory, Claude Code and pi warn on every invocation of the four skills, name each directory found, and use the first.
+
 ### Changed
 
+- pi takes all four skills' files from the nearest directory that holds an extension directory. A nearer directory without a skill's file now hides a farther file for that skill, which pi used before.
 - The README follows the Purpose / Public API / Contracts / Quirks / Tests shape. The extension delivery failures and the known pi gaps moved into its Contracts section, and `EXTENSION.md` §Delivery points there. Of the READMEs, only the root README's Requirements states the pi and Node.js floors.
 
 ### Fixed

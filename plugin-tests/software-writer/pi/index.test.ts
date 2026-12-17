@@ -20,7 +20,7 @@ const SETUP_SKILL_FILE = path.join(
   SETUP_SKILL,
   "SKILL.md",
 );
-const EXTENSION_DIR = path.join(".claude", "extensions", "software-writer");
+const ROOTS = [".agents", ".pi", ".claude"];
 const CONTENT = "## Post-Step-1\n\nCheck project conventions.";
 const isRoot = typeof process.getuid === "function" && process.getuid() === 0;
 
@@ -71,13 +71,21 @@ function skillFile(skill: string): string {
   return path.join(PLUGINS_DIR, "software-writer", "skills", skill, "SKILL.md");
 }
 
-function extensionFile(directory: string, skill: string): string {
-  return path.join(directory, EXTENSION_DIR, `${skill}.md`);
+function extensionDirectory(directory: string, root = ".agents"): string {
+  return path.join(directory, root, "extensions", "software-writer");
 }
 
-function writeExtension(directory: string, skill: string, content: string): void {
-  mkdirSync(path.join(directory, EXTENSION_DIR), { recursive: true });
-  writeFileSync(extensionFile(directory, skill), content);
+function extensionFile(directory: string, skill: string, root = ".agents"): string {
+  return path.join(extensionDirectory(directory, root), `${skill}.md`);
+}
+
+function writeExtension(directory: string, skill: string, content: string, root = ".agents"): void {
+  mkdirSync(extensionDirectory(directory, root), { recursive: true });
+  writeFileSync(extensionFile(directory, skill, root), content);
+}
+
+function rootsWarning(chosen: string, ...others: string[]): string {
+  return `software-writer: extension directories found at ${[chosen, ...others].join(", ")}; using ${chosen}. Remove the others.`;
 }
 
 function makeProject(t: TestContext, skill: string, content: string | undefined): string {
@@ -140,9 +148,9 @@ function hiddenMessage(content: string): object {
   return { message: { content, customType: "software-writer-extension", display: false } };
 }
 
-function ancestorLookupBlocker(directory: string, skill: string): string | undefined {
+function ancestorLookupBlocker(directory: string): string | undefined {
   for (let current = path.dirname(directory); ; current = path.dirname(current)) {
-    for (const candidate of [path.join(current, ".git"), extensionFile(current, skill)]) {
+    for (const candidate of [path.join(current, ".git"), ...ROOTS.map((root) => extensionDirectory(current, root))]) {
       if (lstatSync(candidate, { throwIfNoEntry: false }) !== undefined) {
         return candidate;
       }
@@ -164,6 +172,19 @@ async function bothHandlers(
   const read = await handler("tool_result")(event, ctx);
   const prompt = await handler("before_agent_start")(userPromptEvent(skillBlockPrompt(skill, file)), ctx);
   return { notifications, prompt, read };
+}
+
+async function eachHandler(
+  cwd: string,
+  skill: string,
+  event: ToolResultEvent,
+): Promise<{ prompt: unknown; promptNotifications: Notification[]; read: unknown; readNotifications: Notification[] }> {
+  const forRead = makeContext(cwd);
+  const forPrompt = makeContext(cwd);
+  const promptEvent = userPromptEvent(skillBlockPrompt(skill, skillFile(skill)));
+  const read = await handler("tool_result")(event, forRead.ctx);
+  const prompt = await handler("before_agent_start")(promptEvent, forPrompt.ctx);
+  return { prompt, promptNotifications: forPrompt.notifications, read, readNotifications: forRead.notifications };
 }
 
 for (const skill of SKILLS) {
@@ -563,7 +584,7 @@ for (const skill of SKILLS) {
 
   test(`without a .git boundary, both handlers ignore a missing ${skill} extension`, async (t) => {
     const cwd = makeTemporaryDirectory(t);
-    const blocker = ancestorLookupBlocker(cwd, skill);
+    const blocker = ancestorLookupBlocker(cwd);
     if (blocker !== undefined) {
       t.skip(`the lookup above the temporary directory reaches ${blocker}`);
       return;
@@ -573,24 +594,6 @@ for (const skill of SKILLS) {
     const result = await bothHandlers(cwd, skill, event);
 
     assert.deepEqual(result, { notifications: [], prompt: undefined, read: undefined });
-  });
-
-  test(`a read of ${skill}/SKILL.md reports a lookup error when directory access is denied`, { skip: isRoot }, async (t) => {
-    const project = makeProject(t, skill, CONTENT);
-    const target = extensionFile(project, skill);
-    const directory = path.dirname(target);
-    const event = await readEvent(project, { path: file });
-    const { ctx, notifications } = makeContext(project);
-    const text = `software-writer: the project extension ${target} could not be read: EACCES: permission denied, lstat '${target}'`;
-    chmodSync(directory, 0o000);
-    try {
-      const result = await handler("tool_result")(event, ctx);
-
-      assert.deepEqual(result, { ...expectedRead(event, text), isError: true });
-      assert.deepEqual(notifications, [{ level: "warning", message: text }]);
-    } finally {
-      chmodSync(directory, 0o700);
-    }
   });
 
   test(`both handlers silently ignore a missing ${skill} extension from a project subdirectory`, async (t) => {
@@ -606,11 +609,11 @@ for (const skill of SKILLS) {
 
   for (const { arrange, label, text } of [
     { arrange: undefined, label: "find the project extension from a subdirectory", text: envelope },
-    {
-      arrange: (cwd: string) => { writeFileSync(path.join(cwd, ".claude"), ""); },
-      label: "search past a regular file named .claude",
+    ...ROOTS.map((root) => ({
+      arrange: (cwd: string) => { writeFileSync(path.join(cwd, root), ""); },
+      label: `search past a regular file named ${root}`,
       text: envelope,
-    },
+    })),
     {
       arrange: (cwd: string) => { writeExtension(cwd, skill, "Closer rules"); },
       label: "prefer the closest extension file",
@@ -708,4 +711,173 @@ test("a read of writing-code/SKILL.md rejects a FIFO extension with a warning wi
     notifications: [{ level: "warning", message: text }],
     result: { ...expectedRead(event, text), isError: true },
   });
+});
+
+for (const root of [".pi", ".claude"]) {
+  test(`both handlers deliver a writing-code extension from ${root} when it is the only root, without a warning`, async (t) => {
+    const skill = "writing-code";
+    const project = makeProject(t, skill, undefined);
+    writeExtension(project, skill, CONTENT, root);
+    const event = await readEvent(project, { path: skillFile(skill) });
+    const text = expectedEnvelope(skill, CONTENT);
+
+    const result = await bothHandlers(project, skill, event);
+
+    assert.deepEqual(result, { notifications: [], prompt: hiddenMessage(text), read: expectedRead(event, text) });
+  });
+}
+
+for (const [chosen, ...others] of [
+  [".agents", ".pi"],
+  [".pi", ".claude"],
+  [".agents", ".claude"],
+  [".agents", ".pi", ".claude"],
+] as const) {
+  test(`both handlers prefer ${chosen} over ${others.join(" and ")} and warn with every directory`, async (t) => {
+    const skill = "writing-tests";
+    const project = makeProject(t, skill, undefined);
+    for (const root of [chosen, ...others]) {
+      writeExtension(project, skill, `Rules from ${root}`, root);
+    }
+    const event = await readEvent(project, { path: skillFile(skill) });
+    const text = expectedEnvelope(skill, `Rules from ${chosen}`);
+    const warning = {
+      level: "warning",
+      message: rootsWarning(extensionDirectory(project, chosen), ...others.map((root) => extensionDirectory(project, root))),
+    };
+
+    const result = await eachHandler(project, skill, event);
+
+    assert.deepEqual(result, {
+      prompt: hiddenMessage(text),
+      promptNotifications: [warning],
+      read: expectedRead(event, text),
+      readNotifications: [warning],
+    });
+  });
+}
+
+test("both handlers warn but deliver nothing when the chosen root lacks the skill's file that a lower root has", async (t) => {
+  const skill = "writing-docs";
+  const project = makeProject(t, skill, undefined);
+  writeExtension(project, "writing-code", CONTENT, ".agents");
+  writeExtension(project, skill, CONTENT, ".claude");
+  const event = await readEvent(project, { path: skillFile(skill) });
+  const warning = {
+    level: "warning",
+    message: rootsWarning(extensionDirectory(project, ".agents"), extensionDirectory(project, ".claude")),
+  };
+
+  const result = await eachHandler(project, skill, event);
+
+  assert.deepEqual(result, { prompt: undefined, promptNotifications: [warning], read: undefined, readNotifications: [warning] });
+});
+
+test("both handlers warn but deliver nothing when the chosen root's file holds only whitespace", async (t) => {
+  const skill = "writing-docs";
+  const project = makeProject(t, skill, undefined);
+  writeExtension(project, skill, " \n\t", ".pi");
+  writeExtension(project, skill, CONTENT, ".claude");
+  const event = await readEvent(project, { path: skillFile(skill) });
+  const warning = {
+    level: "warning",
+    message: rootsWarning(extensionDirectory(project, ".pi"), extensionDirectory(project, ".claude")),
+  };
+
+  const result = await eachHandler(project, skill, event);
+
+  assert.deepEqual(result, { prompt: undefined, promptNotifications: [warning], read: undefined, readNotifications: [warning] });
+});
+
+test("without a UI, the warning about several roots goes to stderr", async (t) => {
+  const skill = "sweeping-dead-code";
+  const project = makeProject(t, skill, undefined);
+  writeExtension(project, skill, CONTENT, ".pi");
+  writeExtension(project, skill, "Rules from .claude", ".claude");
+  const event = await readEvent(project, { path: skillFile(skill) });
+  const text = expectedEnvelope(skill, CONTENT);
+  const warning = rootsWarning(extensionDirectory(project, ".pi"), extensionDirectory(project, ".claude"));
+  const { ctx } = makeContext(project, false);
+  const promptEvent = userPromptEvent(skillBlockPrompt(skill, skillFile(skill)));
+  const written = captureStderr(t);
+
+  const read = await handler("tool_result")(event, ctx);
+  const afterRead = [...written];
+  const prompt = await handler("before_agent_start")(promptEvent, ctx);
+
+  t.mock.restoreAll();
+  assert.deepEqual(afterRead, [`${warning}\n`]);
+  assert.deepEqual(written, [`${warning}\n`, `${warning}\n`]);
+  assert.deepEqual({ prompt, read }, { prompt: hiddenMessage(text), read: expectedRead(event, text) });
+});
+
+test("a nearer extension directory without the skill's file hides the project root's file without a warning", async (t) => {
+  const skill = "writing-code";
+  const project = makeProject(t, skill, CONTENT);
+  const cwd = path.join(project, "packages", "app");
+  writeExtension(cwd, "writing-tests", "Rules for the app's tests", ".claude");
+  const event = await readEvent(cwd, { path: skillFile(skill) });
+
+  const result = await bothHandlers(cwd, skill, event);
+
+  assert.deepEqual(result, { notifications: [], prompt: undefined, read: undefined });
+});
+
+test("a read error under the chosen root follows the warning about several roots", async (t) => {
+  const skill = "writing-code";
+  const project = makeProject(t, skill, undefined);
+  const target = extensionFile(project, skill, ".agents");
+  mkdirSync(target, { recursive: true });
+  writeExtension(project, skill, CONTENT, ".claude");
+  const event = await readEvent(project, { path: skillFile(skill) });
+  const { ctx, notifications } = makeContext(project);
+  const warning = rootsWarning(extensionDirectory(project, ".agents"), extensionDirectory(project, ".claude"));
+  const text = `software-writer: the project extension ${target} could not be read: it is not a regular file`;
+
+  const result = await handler("tool_result")(event, ctx);
+
+  assert.deepEqual(result, { ...expectedRead(event, text), isError: true });
+  assert.deepEqual(notifications, [
+    { level: "warning", message: warning },
+    { level: "warning", message: text },
+  ]);
+});
+
+test("an empty nearer extension directory hides the project root's file without a warning", async (t) => {
+  const skill = "writing-code";
+  const project = makeProject(t, skill, CONTENT);
+  const cwd = path.join(project, "packages", "app");
+  mkdirSync(extensionDirectory(cwd, ".pi"), { recursive: true });
+  const event = await readEvent(cwd, { path: skillFile(skill) });
+
+  const result = await bothHandlers(cwd, skill, event);
+
+  assert.deepEqual(result, { notifications: [], prompt: undefined, read: undefined });
+});
+
+test("both handlers deliver from an extension directory that is a symlink to a directory", async (t) => {
+  const skill = "writing-code";
+  const project = makeProject(t, skill, undefined);
+  writeExtension(path.join(project, "shared"), skill, CONTENT);
+  mkdirSync(path.join(project, ".agents", "extensions"), { recursive: true });
+  symlinkSync(extensionDirectory(path.join(project, "shared")), extensionDirectory(project));
+  const event = await readEvent(project, { path: skillFile(skill) });
+  const text = expectedEnvelope(skill, CONTENT);
+
+  const result = await bothHandlers(project, skill, event);
+
+  assert.deepEqual(result, { notifications: [], prompt: hiddenMessage(text), read: expectedRead(event, text) });
+});
+
+test("both handlers deliver from a root that is a symlink to a directory", async (t) => {
+  const skill = "writing-code";
+  const project = makeProject(t, skill, undefined);
+  writeExtension(path.join(project, "shared"), skill, CONTENT, "");
+  symlinkSync("shared", path.join(project, ".pi"));
+  const event = await readEvent(project, { path: skillFile(skill) });
+  const text = expectedEnvelope(skill, CONTENT);
+
+  const result = await bothHandlers(project, skill, event);
+
+  assert.deepEqual(result, { notifications: [], prompt: hiddenMessage(text), read: expectedRead(event, text) });
 });
