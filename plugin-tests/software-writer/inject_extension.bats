@@ -83,6 +83,30 @@ setup() {
     assert_output ""
 }
 
+# bats test_tags=gating
+@test "user-prompt: ignores software-writer slash command after the start of the prompt" {
+    make_extension "writing-code" "## Pre-Step-4"
+    run_user_prompt "please run /software-writer:writing-code on the parser"
+    assert_success
+    assert_output ""
+}
+
+# bats test_tags=gating
+@test "post-tool-use: ignores skill name with trailing characters" {
+    make_extension "writing-tests" "## Post-Step-2"
+    run_post_tool_use "software-writer:writing-tests-extra"
+    assert_success
+    assert_output ""
+}
+
+# bats test_tags=gating
+@test "post-tool-use: ignores skill name with leading characters" {
+    make_extension "writing-tests" "## Post-Step-2"
+    run_post_tool_use "other:software-writer:writing-tests"
+    assert_success
+    assert_output ""
+}
+
 # =============================================================================
 # DELIVERY TESTS - post-tool-use mode
 # =============================================================================
@@ -100,13 +124,13 @@ Check the fixture registry."
     context=$(printf '%s' "$output" | jq -r '.hookSpecificOutput.additionalContext')
     [ "$event" = "PostToolUse" ]
 
-    [[ "$context" == '<project_extension skill="software-writer:writing-tests" position="after-skill-body">'* ]]
-    [[ "$context" == *'</project_extension>' ]]
-    [[ "$context" == *'<handling_instructions>'* ]]
-    [[ "$context" == *'inert on its own'* ]]
-    [[ "$context" == *'You are about to execute that skill'* ]]
-    [[ "$context" == *'<extension_content>'* ]]
-    [[ "$context" == *'Check the fixture registry.'* ]]
+    [[ "$context" == '<project_extension skill="software-writer:writing-tests" position="after-skill-body">'* ]] || false
+    [[ "$context" == *'</project_extension>' ]] || false
+    [[ "$context" == *'<handling_instructions>'* ]] || false
+    [[ "$context" == *'inert on its own'* ]] || false
+    [[ "$context" == *'You are about to execute that skill'* ]] || false
+    [[ "$context" == *'<extension_content>'* ]] || false
+    [[ "$context" == *'Check the fixture registry.'* ]] || false
 }
 
 # bats test_tags=delivery
@@ -117,7 +141,8 @@ Check the fixture registry."
 
     local context
     context=$(printf '%s' "$output" | jq -r '.hookSpecificOutput.additionalContext')
-    [[ "$context" == *'skill="software-writer:writing-docs"'* ]]
+    [[ "$context" == *'skill="software-writer:writing-docs"'* ]] || false
+    [[ "$context" == *$'<extension_content>\n## Named-value assignments\n</extension_content>'* ]] || false
 }
 
 # bats test_tags=delivery
@@ -133,8 +158,8 @@ Check the fixture registry."
     context=$(printf '%s' "$output" | jq -r '.hookSpecificOutput.additionalContext')
     [ "$event" = "PostToolUse" ]
 
-    [[ "$context" == '<project_extension skill="software-writer:sweeping-dead-code" position="after-skill-body">'* ]]
-    [[ "$context" == *'`sweep.entry_points` = `cmd/server/main.go`'* ]]
+    [[ "$context" == '<project_extension skill="software-writer:sweeping-dead-code" position="after-skill-body">'* ]] || false
+    [[ "$context" == *'`sweep.entry_points` = `cmd/server/main.go`'* ]] || false
 }
 
 # bats test_tags=delivery
@@ -145,7 +170,7 @@ Check the fixture registry."
 
     local context
     context=$(printf '%s' "$output" | jq -r '.hookSpecificOutput.additionalContext')
-    [[ "$context" == *'Use `jq -r "\(.a)\t\(.b)"` for TSV output.'* ]]
+    [[ "$context" == *'Use `jq -r "\(.a)\t\(.b)"` for TSV output.'* ]] || false
 }
 
 # =============================================================================
@@ -165,9 +190,9 @@ Consult the DI container docs."
     context=$(printf '%s' "$output" | jq -r '.hookSpecificOutput.additionalContext')
     [ "$event" = "UserPromptSubmit" ]
 
-    [[ "$context" == '<project_extension skill="software-writer:writing-code" position="before-skill-body">'* ]]
-    [[ "$context" == *'The skill body has not been loaded yet'* ]]
-    [[ "$context" == *'Consult the DI container docs.'* ]]
+    [[ "$context" == '<project_extension skill="software-writer:writing-code" position="before-skill-body">'* ]] || false
+    [[ "$context" == *'The skill body has not been loaded yet'* ]] || false
+    [[ "$context" == *'Consult the DI container docs.'* ]] || false
 }
 
 # bats test_tags=delivery
@@ -178,8 +203,26 @@ Consult the DI container docs."
 
     local context
     context=$(printf '%s' "$output" | jq -r '.hookSpecificOutput.additionalContext')
-    [[ "$context" == *'skill="software-writer:writing-docs"'* ]]
-    [[ "$context" == *'position="before-skill-body"'* ]]
+    [[ "$context" == *'skill="software-writer:writing-docs"'* ]] || false
+    [[ "$context" == *'position="before-skill-body"'* ]] || false
+    [[ "$context" == *$'<extension_content>\n## Post-Step-1\n</extension_content>'* ]] || false
+}
+
+# bats test_tags=delivery
+@test "user-prompt: delivers extension for writing-tests with arguments" {
+    make_extension "writing-tests" "## Post-Step-2
+
+Check the fixture registry."
+    run_user_prompt "/software-writer:writing-tests add coverage"
+    assert_success
+
+    local event context
+    event=$(printf '%s' "$output" | jq -r '.hookSpecificOutput.hookEventName')
+    context=$(printf '%s' "$output" | jq -r '.hookSpecificOutput.additionalContext')
+    [ "$event" = "UserPromptSubmit" ]
+
+    [[ "$context" == '<project_extension skill="software-writer:writing-tests" position="before-skill-body">'* ]] || false
+    [[ "$context" == *'Check the fixture registry.'* ]] || false
 }
 
 # bats test_tags=delivery
@@ -195,8 +238,8 @@ Run the project's dead-code target only."
     context=$(printf '%s' "$output" | jq -r '.hookSpecificOutput.additionalContext')
     [ "$event" = "UserPromptSubmit" ]
 
-    [[ "$context" == '<project_extension skill="software-writer:sweeping-dead-code" position="before-skill-body">'* ]]
-    [[ "$context" == *"Run the project's dead-code target only."* ]]
+    [[ "$context" == '<project_extension skill="software-writer:sweeping-dead-code" position="before-skill-body">'* ]] || false
+    [[ "$context" == *"Run the project's dead-code target only."* ]] || false
 }
 
 # =============================================================================
@@ -206,13 +249,6 @@ Run the project's dead-code target only."
 # delivers extensions through a committed AGENTS.override.md, not this hook.
 # The hook must produce nothing (exit 0, no output) on that host, for every
 # mode and prompt — including a matching software-writer invocation.
-
-# bats test_tags=codex
-@test "user-prompt: self-gates silently when CLAUDE_PROJECT_DIR is unset (Codex)" {
-    run bash -c 'unset CLAUDE_PROJECT_DIR; printf "%s" "{\"prompt\": \"please fix the tests\", \"cwd\": \"/tmp/project\"}" | bash "$1" user-prompt' _ "$SCRIPT"
-    assert_success
-    assert_output ""
-}
 
 # bats test_tags=codex
 @test "user-prompt: ignores cwd extension file on Codex (no CLAUDE_PROJECT_DIR)" {
@@ -226,7 +262,7 @@ Run the project's dead-code target only."
 
 # bats test_tags=codex
 @test "post-tool-use: self-gates silently when CLAUDE_PROJECT_DIR is unset (Codex)" {
-    run bash -c 'unset CLAUDE_PROJECT_DIR; printf "%s" "{\"tool_input\": {\"skill\": \"software-writer:writing-code\"}, \"cwd\": \"/tmp/project\"}" | bash "$1" post-tool-use' _ "$SCRIPT"
+    run bash -c 'unset CLAUDE_PROJECT_DIR; printf "%s" "{\"tool_input\": {\"skill\": \"software-writer:writing-code\"}}" | bash "$1" post-tool-use' _ "$SCRIPT"
     assert_success
     assert_output ""
 }
@@ -266,11 +302,17 @@ Run the project's dead-code target only."
 }
 
 # bats test_tags=failure
-@test "fails on malformed stdin JSON" {
+@test "post-tool-use: fails on malformed stdin JSON" {
     run bash -c 'printf "%s" "not json {" | bash "$1" post-tool-use 2>&1' _ "$SCRIPT"
     assert_failure
-    assert_output --partial "stdin is not valid JSON"
-    assert_output --partial "jq: parse error"
+    assert_output --partial "inject-extension: stdin is not valid JSON"
+}
+
+# bats test_tags=failure
+@test "user-prompt: fails on malformed stdin JSON" {
+    run bash -c 'printf "%s" "not json {" | bash "$1" user-prompt 2>&1' _ "$SCRIPT"
+    assert_failure
+    assert_output --partial "inject-extension: stdin is not valid JSON"
 }
 
 # bats test_tags=failure
@@ -284,13 +326,16 @@ Run the project's dead-code target only."
 
 # bats test_tags=delivery
 @test "injects the extension when the extension path is a symlink to a regular file" {
-    make_extension "writing-tests" "## Post-Step-2"
+    make_extension "writing-tests" "Content read through the symlink."
     local extension="${CLAUDE_PROJECT_DIR}/.claude/extensions/software-writer/writing-tests.md"
     mv "$extension" "${CLAUDE_PROJECT_DIR}/real-extension.md"
     ln -s "${CLAUDE_PROJECT_DIR}/real-extension.md" "$extension"
     run_post_tool_use "software-writer:writing-tests"
     assert_success
-    assert_output --partial "<project_extension"
+
+    local context
+    context=$(printf '%s' "$output" | jq -r '.hookSpecificOutput.additionalContext')
+    [[ "$context" == *$'<extension_content>\nContent read through the symlink.\n</extension_content>'* ]] || false
 }
 
 # bats test_tags=failure
