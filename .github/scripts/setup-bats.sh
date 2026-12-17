@@ -16,7 +16,6 @@ BATS_ASSERT_VERSION="2.2.4"
 
 echo "Installing BATS testing framework..."
 
-# Clean existing installation
 if [[ -d "$BATS_DIR" ]]; then
     echo "Removing existing .bats/ directory..."
     rm -rf "$BATS_DIR"
