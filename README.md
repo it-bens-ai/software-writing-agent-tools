@@ -1,3 +1,5 @@
+![Software Writing Agent Tools](./.github/assets/social-preview.png)
+
 # Software Writing Agent Tools
 
 [![CI](https://github.com/it-bens-ai/software-writing-agent-tools/actions/workflows/ci.yml/badge.svg)](https://github.com/it-bens-ai/software-writing-agent-tools/actions/workflows/ci.yml)

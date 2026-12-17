@@ -11,7 +11,8 @@
   "keywords": ["pi-package", "code-quality", "testing", "documentation", "dead-code", "skill"],
   "pi": {
     "skills": ["./plugins/software-writer/skills", "./plugins/software-writer-extension-setup/skills"],
-    "extensions": ["./plugins/software-writer/pi/index.ts"]
+    "extensions": ["./plugins/software-writer/pi/index.ts"],
+    "image": "https://raw.githubusercontent.com/it-bens-ai/software-writing-agent-tools/main/.github/assets/social-preview.png"
   },
   "files": [
     "plugins/software-writer/skills/",

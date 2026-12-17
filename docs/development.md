@@ -44,6 +44,7 @@ plugin-tests/software-writer/fixtures/pi/   # Scripted model for the pi end-to-e
 .github/workflows/ci.yml                    # Path-filtered Node and Bash tests, lint, and version check
 .github/workflows/npm-publish.yml           # Stages the pi package on npm on v* tags
 .github/ISSUE_TEMPLATE/                     # Issue forms
+.github/assets/social-preview.png           # README header image and pi gallery preview (pi.image)
 .gitignore                                  # Ignored local files, node_modules/, and .bats/
 .shellcheckrc                               # ShellCheck rules
 renovate.json                               # Dependency update rules
