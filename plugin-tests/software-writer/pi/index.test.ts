@@ -868,3 +868,16 @@ test("both handlers deliver from an extension directory that is a symlink to a d
 
   assert.deepEqual(result, { notifications: [], prompt: hiddenMessage(text), read: expectedRead(event, text) });
 });
+
+test("both handlers deliver from a root that is a symlink to a directory", async (t) => {
+  const skill = "writing-code";
+  const project = makeProject(t, skill, undefined);
+  writeExtension(path.join(project, "shared"), skill, CONTENT, "");
+  symlinkSync("shared", path.join(project, ".pi"));
+  const event = await readEvent(project, { path: skillFile(skill) });
+  const text = expectedEnvelope(skill, CONTENT);
+
+  const result = await bothHandlers(project, skill, event);
+
+  assert.deepEqual(result, { notifications: [], prompt: hiddenMessage(text), read: expectedRead(event, text) });
+});

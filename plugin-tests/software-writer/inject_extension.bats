@@ -9,11 +9,6 @@ setup() {
     common_setup
 }
 
-teardown() {
-    # Tests that remove search permission would otherwise block the temp directory cleanup.
-    chmod -R u+rwx "${BATS_TEST_TMPDIR}" 2>/dev/null || true
-}
-
 # =============================================================================
 # GATING TESTS - silent no-op (exit 0, no output)
 # =============================================================================
@@ -390,6 +385,16 @@ software-writer: extension directories found at $(extension_dir .agents), $(exte
     run_post_tool_use "software-writer:writing-code"
     assert_success
     printf '%s' "$output" | jq -e '.hookSpecificOutput.additionalContext | contains("<extension_content>\nRules from the linked directory.\n</extension_content>")'
+}
+
+# bats test_tags=roots
+@test "post-tool-use: delivers from a root that is a symlink to a directory" {
+    mkdir -p "${CLAUDE_PROJECT_DIR}/shared/extensions/software-writer"
+    printf '%s\n' "Rules from the linked root." > "${CLAUDE_PROJECT_DIR}/shared/extensions/software-writer/writing-code.md"
+    ln -s "shared" "${CLAUDE_PROJECT_DIR}/.pi"
+    run_post_tool_use "software-writer:writing-code"
+    assert_success
+    printf '%s' "$output" | jq -e '.hookSpecificOutput.additionalContext | contains("<extension_content>\nRules from the linked root.\n</extension_content>")'
 }
 
 # =============================================================================
