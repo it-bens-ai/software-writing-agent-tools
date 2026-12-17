@@ -20,6 +20,9 @@ digraph setting_up {
     "Check pi version and package" [shape=box];
     "pi 1.5.1 or newer and package listed?" [shape=diamond];
     "Tell the user to update pi or install the package" [shape=box];
+    "Report the setup as incomplete" [shape=box];
+    "Package only under project packages?" [shape=diamond];
+    "Tell the user that pi loads it after project trust" [shape=box];
     "Extension files present?" [shape=diamond];
     "Step 2: Explore the codebase" [shape=box];
     "Step 3: Diff extension files against findings" [shape=box];
@@ -29,6 +32,8 @@ digraph setting_up {
     "Step 6: Write extension files" [shape=box];
     "Step 7: Provision host delivery" [shape=box];
     "Step 8: Verify and report" [shape=box];
+    "Extension block confirmed?" [shape=diamond];
+    "Report the skill without a block and its extension file path" [shape=box];
     "Done" [shape=doublecircle];
 
     "Start" -> "Step 1: Confirm scope and host" -> "Host known?";
@@ -38,9 +43,12 @@ digraph setting_up {
     "Host?" -> "Extension files present?" [label="Claude Code or Codex"];
     "Host?" -> "Check pi version and package" [label="pi"];
     "Check pi version and package" -> "pi 1.5.1 or newer and package listed?";
-    "pi 1.5.1 or newer and package listed?" -> "Extension files present?" [label="yes"];
+    "pi 1.5.1 or newer and package listed?" -> "Package only under project packages?" [label="yes"];
+    "Package only under project packages?" -> "Tell the user that pi loads it after project trust" [label="yes"];
+    "Package only under project packages?" -> "Extension files present?" [label="no"];
+    "Tell the user that pi loads it after project trust" -> "Extension files present?";
     "pi 1.5.1 or newer and package listed?" -> "Tell the user to update pi or install the package" [label="no"];
-    "Tell the user to update pi or install the package" -> "Extension files present?";
+    "Tell the user to update pi or install the package" -> "Report the setup as incomplete" -> "Package only under project packages?";
     "Extension files present?" -> "Step 2: Explore the codebase" [label="no — fresh mode"];
     "Extension files present?" -> "Step 2: Explore the codebase" [label="yes — re-sync mode"];
     "Step 2: Explore the codebase" -> "Step 4: Draft per-skill extension proposals" [label="fresh"];
@@ -49,7 +57,10 @@ digraph setting_up {
     "Step 4: Draft per-skill extension proposals" -> "Step 5: Refine conversationally" -> "User approves the plan?";
     "User approves the plan?" -> "Step 5: Refine conversationally" [label="no — amend or drop"];
     "User approves the plan?" -> "Step 6: Write extension files" [label="yes"];
-    "Step 6: Write extension files" -> "Step 7: Provision host delivery" -> "Step 8: Verify and report" -> "Done";
+    "Step 6: Write extension files" -> "Step 7: Provision host delivery" -> "Step 8: Verify and report" -> "Extension block confirmed?";
+    "Extension block confirmed?" -> "Done" [label="yes, or Codex"];
+    "Extension block confirmed?" -> "Report the skill without a block and its extension file path" [label="no"];
+    "Report the skill without a block and its extension file path" -> "Done";
 }
 ```
 
@@ -140,7 +151,7 @@ Verify after writing: every section in each file is one of the three template se
 
 **Claude Code.** Write no delivery configuration: the `software-writer` plugin delivers extension files itself.
 
-**pi.** Write nothing beyond the extension files: the package's pi extension delivers them.
+**pi.** Write nothing beyond the extension files.
 
 **Codex.** Read the root `AGENTS.override.md`; if absent, start with an empty file. Preserve all unrelated content. Codex resolves no `@path` references inside AGENTS files — it reads them as literal strings — so every delivery in the override is an explicit read instruction. Codex also does not stack AGENTS files: `AGENTS.override.md` replaces the root `AGENTS.md`, so whenever a root `AGENTS.md` exists, the override MUST begin with the read-`AGENTS.md` instruction shown below; omitting it silently drops all project guidance. Create or update the extension section to the canonical form without duplicating it, one envelope block per extended skill, omitting skills without extension files:
 
@@ -198,4 +209,4 @@ Confirm in this order:
 2. Codex: root `AGENTS.override.md` contains the canonical extension section with one `<project_extension>` block per extended skill, contains no `@path` references (Codex reads them as literal strings), begins with the explicit read-`AGENTS.md` instruction when a root `AGENTS.md` exists (the override replaces the root file, it does not stack), and the project files are tracked.
 3. pi: `pi --version` prints 1.5.1 or newer, `pi list` shows the package, and the extension files are tracked.
 
-Report the files written and the improvement candidates collected in Step 4. For Claude Code, confirm delivery by invoking one extended `software-writer` skill and checking that a `<project_extension>` block for it appears; if none appears, report the skill that showed no block and the extension file path it was expected from, and stop. For Codex, instruct the user to start a new session from the project root and invoke a writing skill to confirm the override is active. For pi, start a new pi session in the project root, run `/skill:<one extended skill>`, and check that a `<project_extension>` block for that skill appears in the model's context. In re-sync mode on an unchanged project, report that no changes were proposed.
+Report the files written and the improvement candidates collected in Step 4. For Claude Code, confirm delivery by invoking one extended `software-writer` skill and checking that a `<project_extension>` block for it appears; if none appears, report the skill that showed no block and the extension file path it was expected from, and stop. For Codex, instruct the user to start a new session from the project root and invoke a writing skill to confirm the override is active. For pi, instruct the user to start a new pi session in the project root, run `/skill:<one extended skill>`, and ask the agent whether a `<project_extension>` block for that skill is in its context; if the user reports none, report the skill and the extension file path it was expected from, and report the setup as incomplete. In re-sync mode on an unchanged project, report that no changes were proposed.

@@ -22,6 +22,10 @@ const SKILL_BLOCK_START = new RegExp(`^<skill name="(${SKILLS.join("|")})" locat
 // Match the spaces pi normalizes in read paths, including non-breaking and narrow non-breaking spaces.
 const UNICODE_SPACES = /[\u{A0}\u{2000}-\u{200A}\u{202F}\u{205F}\u{3000}]/gu;
 
+/**
+Resolves a pi read path against `cwd`. Normalizes Unicode spaces, strips a leading `@`, expands
+`~` and `~/`, and converts `file://` URLs to file paths.
+*/
 function resolveReadPath(input: string, cwd: string): string {
   const spaced = input.replaceAll(UNICODE_SPACES, " ");
   let normalized = spaced.startsWith("@") ? spaced.slice(1) : spaced;
@@ -49,15 +53,21 @@ function ownSkillName(file: string): Skill | undefined {
   }
 }
 
+/**
+Returns true when pi starts reading at the first line: the offset is absent, null, or at most 1.
+*/
 function isReadFromTop(offset: unknown): boolean {
   return offset === undefined || offset === null || (typeof offset === "number" && offset <= 1);
 }
 
-class OverlayError extends Error {
+/**
+Reports an extension file lookup or read failure. The message names the path and the reason.
+*/
+class ExtensionFileError extends Error {
   constructor(file: string, cause: unknown) {
     const reason = cause instanceof Error ? cause.message : String(cause);
     super(`software-writer: the project extension ${file} could not be read: ${reason}`, { cause });
-    this.name = "OverlayError";
+    this.name = "ExtensionFileError";
   }
 }
 
@@ -73,11 +83,16 @@ function doesPathExist(file: string): boolean {
     if (hasErrorCode(error, "ENOTDIR")) {
       return false;
     }
-    throw new OverlayError(file, error);
+    throw new ExtensionFileError(file, error);
   }
 }
 
-function findOverlayFile(cwd: string, skill: Skill): string | undefined {
+/**
+Returns the first existing extension file path for this skill in `cwd` or its parents, or
+`undefined` if none exists. The search includes the first directory containing `.git` and
+stops there, or at the filesystem root if there is no such directory.
+*/
+function findExtensionFile(cwd: string, skill: Skill): string | undefined {
   const relativePath = path.join(".claude", "extensions", "software-writer", `${skill}.md`);
   let directory = path.resolve(cwd);
   for (;;) {
@@ -93,7 +108,11 @@ function findOverlayFile(cwd: string, skill: Skill): string | undefined {
   }
 }
 
-function readOverlay(file: string): string | undefined {
+/**
+Returns the extension file text, or `undefined` if the file is missing or contains only whitespace.
+Throws for an unreadable file, a non-regular file, or a symbolic link to a missing target.
+*/
+function readExtensionFile(file: string): string | undefined {
   let fd: number;
   try {
     // O_NONBLOCK lets fstat reject a FIFO without waiting for a writer.
@@ -134,19 +153,26 @@ ${content.slice(0, end)}
 </project_extension>`;
 }
 
-function loadOverlay(cwd: string, skill: Skill): string | undefined {
-  const file = findOverlayFile(cwd, skill);
+/**
+Returns the skill's project extension envelope, or `undefined` for a missing or whitespace-only
+extension file. Throws an `ExtensionFileError` on a lookup or read failure.
+*/
+function loadExtensionFile(cwd: string, skill: Skill): string | undefined {
+  const file = findExtensionFile(cwd, skill);
   if (file === undefined) {
     return undefined;
   }
   try {
-    const content = readOverlay(file);
+    const content = readExtensionFile(file);
     return content === undefined ? undefined : envelope(skill, content);
   } catch (error) {
-    throw new OverlayError(file, error);
+    throw new ExtensionFileError(file, error);
   }
 }
 
+/**
+Shows a warning in pi's UI or writes it to stderr when pi runs without a UI.
+*/
 function warn(ctx: ExtensionContext, message: string): void {
   if (ctx.hasUI) {
     ctx.ui.notify(message, "warning");
@@ -155,20 +181,28 @@ function warn(ctx: ExtensionContext, message: string): void {
   process.stderr.write(`${message}\n`);
 }
 
+/**
+Returns the envelope for either handler, or `undefined` when there is nothing to deliver.
+Pi discards a throwing handler's result, so an extension file failure warns the user and
+returns the same error text for the model.
+*/
 function delivery(ctx: ExtensionContext, skill: Skill): { isError: boolean; text: string } | undefined {
   try {
-    const text = loadOverlay(ctx.cwd, skill);
+    const text = loadExtensionFile(ctx.cwd, skill);
     return text === undefined ? undefined : { isError: false, text };
   } catch (error) {
-    if (!(error instanceof OverlayError)) {
+    if (!(error instanceof ExtensionFileError)) {
       throw error;
     }
-    // Pi drops a throwing handler's result, so report the failure to the model as well as the user.
     warn(ctx, error.message);
     return { isError: true, text: error.message };
   }
 }
 
+/**
+Appends the matching envelope to a successful read from the top of one of this plugin's four
+SKILL.md files. An extension file failure appends the warning and marks the result as an error.
+*/
 function onToolResult(event: ToolResultEvent, ctx: ExtensionContext): ToolResultEventResult | undefined {
   if (event.toolName !== "read" || event.isError || typeof event.input.path !== "string" || !isReadFromTop(event.input.offset)) {
     return undefined;
@@ -189,6 +223,10 @@ function onToolResult(event: ToolResultEvent, ctx: ExtensionContext): ToolResult
   };
 }
 
+/**
+Adds a hidden message after pi expands `/skill:<name>` from the matching skill in this plugin.
+The message contains the envelope or, on failure, the path and reason.
+*/
 function onBeforeAgentStart(event: BeforeAgentStartEvent, ctx: ExtensionContext): BeforeAgentStartEventResult | undefined {
   if (event.messageType !== "user") {
     return undefined;

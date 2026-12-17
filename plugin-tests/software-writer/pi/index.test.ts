@@ -12,11 +12,12 @@ import { makeTemporaryDirectory } from "./temporary-directory.ts";
 
 const PLUGINS_DIR = fileURLToPath(new URL("../../../plugins", import.meta.url));
 const SKILLS = ["writing-code", "writing-tests", "writing-docs", "sweeping-dead-code"];
+const SETUP_SKILL = "setting-up-software-writer-extension";
 const SETUP_SKILL_FILE = path.join(
   PLUGINS_DIR,
   "software-writer-extension-setup",
   "skills",
-  "setting-up-software-writer-extension",
+  SETUP_SKILL,
   "SKILL.md",
 );
 const EXTENSION_DIR = path.join(".claude", "extensions", "software-writer");
@@ -47,6 +48,15 @@ function makeContext(cwd: string, hasUI = true): FakeContext {
     },
     notifications,
   };
+}
+
+function captureStderr(t: TestContext): string[] {
+  const written: string[] = [];
+  t.mock.method(process.stderr, "write", (chunk: string) => {
+    written.push(chunk);
+    return true;
+  });
+  return written;
 }
 
 function handler(name: string): Handler {
@@ -134,8 +144,9 @@ async function bothHandlers(
   cwd: string,
   skill: string,
   event: ToolResultEvent,
+  hasUI = true,
 ): Promise<{ notifications: Notification[]; prompt: unknown; read: unknown }> {
-  const { ctx, notifications } = makeContext(cwd);
+  const { ctx, notifications } = makeContext(cwd, hasUI);
   const file = skillFile(skill);
   const read = await handler("tool_result")(event, ctx);
   const prompt = await handler("before_agent_start")(userPromptEvent(skillBlockPrompt(skill, file)), ctx);
@@ -248,7 +259,13 @@ for (const skill of SKILLS) {
 
   for (const { label, readPath } of [
     { label: "another file", readPath: () => path.join(PLUGINS_DIR, "software-writer", "README.md") },
-    { label: "the setup plugin's SKILL.md", readPath: () => SETUP_SKILL_FILE },
+    {
+      label: "the setup plugin's SKILL.md",
+      readPath: (project: string) => {
+        writeExtension(project, SETUP_SKILL, CONTENT);
+        return SETUP_SKILL_FILE;
+      },
+    },
     { label: "a same-name skill elsewhere", readPath: (project: string) => makeOtherSkill(project, skill) },
   ]) {
     test(`a read of ${label} gets no ${skill} extension`, async (t) => {
@@ -361,7 +378,8 @@ for (const skill of SKILLS) {
 
   test(`the setup skill block gets no ${skill} extension`, async (t) => {
     const project = makeProject(t, skill, CONTENT);
-    const event = userPromptEvent(skillBlockPrompt("setting-up-software-writer-extension", SETUP_SKILL_FILE));
+    writeExtension(project, SETUP_SKILL, CONTENT);
+    const event = userPromptEvent(skillBlockPrompt(SETUP_SKILL, SETUP_SKILL_FILE));
     const { ctx, notifications } = makeContext(project);
 
     const result = await handler("before_agent_start")(event, ctx);
@@ -401,6 +419,18 @@ for (const skill of SKILLS) {
 
       const result = await bothHandlers(project, skill, event);
 
+      assert.deepEqual(result, { notifications: [], prompt: undefined, read: undefined });
+    });
+
+    test(`without a UI, both handlers silently ignore a ${label} extension for ${skill}`, async (t) => {
+      const project = makeProject(t, skill, content);
+      const event = await readEvent(project, { path: file });
+      const written = captureStderr(t);
+
+      const result = await bothHandlers(project, skill, event, false);
+
+      t.mock.restoreAll();
+      assert.deepEqual(written, []);
       assert.deepEqual(result, { notifications: [], prompt: undefined, read: undefined });
     });
   }
@@ -498,22 +528,20 @@ for (const skill of SKILLS) {
     });
   });
 
-  test(`without a UI, an unusable ${skill} extension sends its warning to stderr`, async (t) => {
+  test(`without a UI, an unusable ${skill} extension returns a read error and warns on stderr`, async (t) => {
     const project = makeProject(t, skill, undefined);
     const target = extensionFile(project, skill);
     mkdirSync(target, { recursive: true });
     const event = await readEvent(project, { path: file });
     const { ctx, notifications } = makeContext(project, false);
-    const written: string[] = [];
-    t.mock.method(process.stderr, "write", (chunk: string) => {
-      written.push(chunk);
-      return true;
-    });
+    const text = `software-writer: the project extension ${target} could not be read: it is not a regular file`;
+    const written = captureStderr(t);
 
-    await handler("tool_result")(event, ctx);
+    const result = await handler("tool_result")(event, ctx);
 
     t.mock.restoreAll();
-    assert.deepEqual(written, [`software-writer: the project extension ${target} could not be read: it is not a regular file\n`]);
+    assert.deepEqual(result, { ...expectedRead(event, text), isError: true });
+    assert.deepEqual(written, [`${text}\n`]);
     assert.deepEqual(notifications, []);
   });
 
@@ -523,11 +551,7 @@ for (const skill of SKILLS) {
     mkdirSync(target, { recursive: true });
     const { ctx, notifications } = makeContext(project, false);
     const text = `software-writer: the project extension ${target} could not be read: it is not a regular file`;
-    const written: string[] = [];
-    t.mock.method(process.stderr, "write", (chunk: string) => {
-      written.push(chunk);
-      return true;
-    });
+    const written = captureStderr(t);
 
     const result = await handler("before_agent_start")(userPromptEvent(prompt), ctx);
 
@@ -551,6 +575,45 @@ for (const skill of SKILLS) {
       assert.deepEqual(result, { notifications: [], prompt: hiddenMessage(text), read: expectedRead(event, text) });
     });
   }
+
+  test(`without a .git boundary, both handlers find the ${skill} extension in an ancestor`, async (t) => {
+    const ancestor = makeTemporaryDirectory(t);
+    writeExtension(ancestor, skill, CONTENT);
+    const cwd = path.join(ancestor, "src", "deep");
+    mkdirSync(cwd, { recursive: true });
+    const event = await readEvent(cwd, { path: file });
+
+    const result = await bothHandlers(cwd, skill, event);
+
+    assert.deepEqual(result, { notifications: [], prompt: hiddenMessage(envelope), read: expectedRead(event, envelope) });
+  });
+
+  test(`without a .git boundary, both handlers ignore a missing ${skill} extension`, async (t) => {
+    const cwd = makeTemporaryDirectory(t);
+    const event = await readEvent(cwd, { path: file });
+
+    const result = await bothHandlers(cwd, skill, event);
+
+    assert.deepEqual(result, { notifications: [], prompt: undefined, read: undefined });
+  });
+
+  test(`a read of ${skill}/SKILL.md reports a lookup error when directory access is denied`, { skip: isRoot }, async (t) => {
+    const project = makeProject(t, skill, CONTENT);
+    const target = extensionFile(project, skill);
+    const directory = path.dirname(target);
+    const event = await readEvent(project, { path: file });
+    const { ctx, notifications } = makeContext(project);
+    const text = `software-writer: the project extension ${target} could not be read: EACCES: permission denied, lstat '${target}'`;
+    chmodSync(directory, 0o000);
+    try {
+      const result = await handler("tool_result")(event, ctx);
+
+      assert.deepEqual(result, { ...expectedRead(event, text), isError: true });
+      assert.deepEqual(notifications, [{ level: "warning", message: text }]);
+    } finally {
+      chmodSync(directory, 0o700);
+    }
+  });
 
   test(`both handlers silently ignore a missing ${skill} extension from a project subdirectory`, async (t) => {
     const project = makeProject(t, skill, undefined);

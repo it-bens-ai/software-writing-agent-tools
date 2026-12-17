@@ -31,6 +31,7 @@ digraph writing_docs {
     "Step 2: Apply the pointer skeleton" [shape=box];
     "Step 3: Write the content (prose)" [shape=box];
     "Step 3: Write the pointer bullets" [shape=box];
+    "Step 4: Anti-slop pass" [shape=box];
     "Subagent tool available?" [shape=diamond];
     "Run the anti-slop check in a fresh subagent" [shape=box];
     "Apply the anti-slop check yourself" [shape=box];
@@ -44,7 +45,7 @@ digraph writing_docs {
     "Surface type?" -> "Module owns a hard cross-cutting constraint?" [label="pointer file"];
     "Module owns a hard cross-cutting constraint?" -> "STOP: module gets no pointer file" [label="no"];
     "Module owns a hard cross-cutting constraint?" -> "Step 2: Apply the pointer skeleton" [label="yes"];
-    "Step 2: Apply the surface shape (prose)" -> "Step 3: Write the content (prose)" -> "Subagent tool available?";
+    "Step 2: Apply the surface shape (prose)" -> "Step 3: Write the content (prose)" -> "Step 4: Anti-slop pass" -> "Subagent tool available?";
     "Subagent tool available?" -> "Run the anti-slop check in a fresh subagent" [label="yes"];
     "Subagent tool available?" -> "Apply the anti-slop check yourself" [label="no"];
     "Run the anti-slop check in a fresh subagent" -> "Step 5: Final quality gate";

@@ -9,7 +9,7 @@ load 'test_helper/common_setup'
 PI_BIN="${REPO_ROOT}/node_modules/.bin/pi"
 FIXTURES_DIR="${BATS_TEST_DIRNAME}/fixtures/pi"
 SKILLS=(writing-code writing-tests writing-docs sweeping-dead-code)
-MARKER_PREFIX="pi-e2e overlay: "
+MARKER_PREFIX="pi-e2e extension: "
 
 # Homebrew's coreutils can expose GNU timeout as gtimeout on macOS.
 resolve_timeout_bin() {
@@ -23,13 +23,24 @@ resolve_timeout_bin() {
     fi
 }
 
+with_timeout() {
+    local status
+    "${TIMEOUT_BIN}" 60 "$@" || {
+        status=$?
+        if [[ "${status}" == 124 ]]; then
+            printf 'pi_e2e.bats: timed out after 60s: %s\n' "$*" >&2
+        fi
+        return "${status}"
+    }
+}
+
 # Clone a one-commit snapshot of the package inputs, including untracked files.
 # Both layouts use this snapshot so they exercise the same working tree changes.
 install_git_layout() {
     local source="${BATS_FILE_TMPDIR}/git-source" layout="${BATS_FILE_TMPDIR}/git-layout"
     local listed="${BATS_FILE_TMPDIR}/git-source-listed" present="${BATS_FILE_TMPDIR}/git-source-present"
     local path
-    git -C "${REPO_ROOT}" ls-files -z --cached --others --exclude-standard -- \
+    with_timeout git -C "${REPO_ROOT}" ls-files -z --cached --others --exclude-standard -- \
         .gitignore .npmignore LICENSE README.md package.json package-lock.json plugins >"${listed}"
     while IFS= read -r -d '' path; do
         if [[ -e "${REPO_ROOT}/${path}" || -L "${REPO_ROOT}/${path}" ]]; then
@@ -39,23 +50,23 @@ install_git_layout() {
     mkdir -p "${source}"
     tar -C "${REPO_ROOT}" --null -T "${present}" -cf "${BATS_FILE_TMPDIR}/git-source.tar"
     tar -C "${source}" -xf "${BATS_FILE_TMPDIR}/git-source.tar"
-    git -C "${source}" init --quiet
-    git -C "${source}" add --force --pathspec-from-file="${present}" --pathspec-file-nul
-    git -C "${source}" -c user.name=pi-e2e -c user.email=pi-e2e@localhost -c commit.gpgsign=false \
+    with_timeout git -C "${source}" init --quiet
+    with_timeout git -C "${source}" add --force --pathspec-from-file="${present}" --pathspec-file-nul
+    with_timeout git -C "${source}" -c user.name=pi-e2e -c user.email=pi-e2e@localhost -c commit.gpgsign=false \
         commit --quiet --no-verify -m "working tree snapshot"
-    git clone --quiet "${source}" "${layout}"
-    (cd "${layout}" && npm install --omit=dev --legacy-peer-deps --offline --no-audit --no-fund)
-    git -C "${layout}" status --porcelain >"${BATS_FILE_TMPDIR}/git-layout-status"
+    with_timeout git clone --quiet "${source}" "${layout}"
+    (cd "${layout}" && with_timeout npm install --omit=dev --legacy-peer-deps --offline --no-audit --no-fund)
+    with_timeout git -C "${layout}" status --porcelain >"${BATS_FILE_TMPDIR}/git-layout-status"
 }
 
 # Install the packed tarball under a private prefix. The .[] filter accepts both
 # npm pack JSON shapes: an array or an object keyed by package name.
 install_npm_layout() {
-    local pack_dir="${BATS_FILE_TMPDIR}/npm-pack" prefix="${BATS_FILE_TMPDIR}/npm-prefix" tarball
+    local pack_dir="${BATS_FILE_TMPDIR}/npm-pack" prefix="${BATS_FILE_TMPDIR}/npm-prefix" packed tarball
     mkdir -p "${pack_dir}" "${prefix}"
-    tarball=$(cd "${BATS_FILE_TMPDIR}/git-source" && npm pack --offline --json --pack-destination "${pack_dir}" |
-        jq -er '[.[]] | if length == 1 then .[0].filename else error("expected one packed package, got \(length)") end')
-    npm install "${pack_dir}/${tarball}" --prefix "${prefix}" --legacy-peer-deps --offline --no-audit --no-fund
+    packed=$(cd "${BATS_FILE_TMPDIR}/git-source" && with_timeout npm pack --offline --json --pack-destination "${pack_dir}")
+    tarball=$(jq -er '[.[]] | if length == 1 then .[0].filename else error("expected one packed package, got \(length)") end' <<<"${packed}")
+    with_timeout npm install "${pack_dir}/${tarball}" --prefix "${prefix}" --legacy-peer-deps --offline --no-audit --no-fund
 }
 
 # Run one scenario with all four extension files present to expose cross-skill delivery.
@@ -70,21 +81,21 @@ run_pi_scenario() {
         *) printf 'pi_e2e.bats: unknown layout %s\n' "${variant}" >&2; return 1 ;;
     esac
 
-    git init --quiet "${CLAUDE_PROJECT_DIR}"
+    with_timeout git init --quiet "${CLAUDE_PROJECT_DIR}"
     for name in "${SKILLS[@]}"; do
         make_extension "${name}" "${MARKER_PREFIX}${name}"
     done
-    mkdir -p "${run_dir}/agent"
-    PI_CODING_AGENT_DIR="${run_dir}/agent" "${PI_BIN}" install "${package_dir}" </dev/null
+    # Pi also discovers user skills under HOME/.agents/skills.
+    export HOME="${run_dir}/home" PI_CODING_AGENT_DIR="${run_dir}/agent"
+    mkdir -p "${HOME}" "${PI_CODING_AGENT_DIR}"
+    with_timeout "${PI_BIN}" install "${package_dir}" </dev/null
     : >"${run_dir}/trace.jsonl"
 
     local status=0
     (
         cd "${CLAUDE_PROJECT_DIR}" || exit 1
-        env PI_CODING_AGENT_DIR="${run_dir}/agent" \
-            SCENARIO="${scenario}" SKILL="${skill}" \
-            TRACE="${run_dir}/trace.jsonl" \
-            "${TIMEOUT_BIN}" 60 "${PI_BIN}" --offline --no-session -e "${FIXTURES_DIR}/driver.ts" \
+        SCENARIO="${scenario}" SKILL="${skill}" TRACE="${run_dir}/trace.jsonl" \
+            with_timeout "${PI_BIN}" --offline --no-session -e "${FIXTURES_DIR}/driver.ts" \
             --model faux/faux-1 --mode json -p "${prompt}" \
             </dev/null >"${run_dir}/stdout.jsonl" 2>"${run_dir}/stderr.log"
     ) || status=$?
@@ -131,13 +142,15 @@ setup_file() {
     return "${failed}"
 }
 
-# Keep the text parts separate so the test can check the appended envelope verbatim.
-# Args: $1=run (<variant>-<scenario>-<skill>), $2=toolCallId
-tool_result() {
-    jq -ec --arg id "$2" '
-        select(.type == "tool_execution_end" and .toolCallId == $id and .toolName == "read")
-        | {isError, texts: [.result.content[] | select(.type == "text") | .text]}
-    ' "${BATS_FILE_TMPDIR}/$1/stdout.jsonl"
+# Read the model request immediately after each tool call, including any context handler edits.
+# Args: $1=run, $2=request index, $3=toolCallId
+model_read_result() {
+    jq -esc --argjson turn "$2" --arg id "$3" --arg marker "${MARKER_PREFIX}" '
+        .[$turn] | . as $request
+        | .[] | select(.role == "toolResult" and .toolCallId == $id and .toolName == "read")
+        | {isError, texts: [.content[] | select(.type == "text") | .text],
+           markers: ([$request | .. | strings | indices($marker)[]] | length)}
+    ' "${BATS_FILE_TMPDIR}/$1/trace.jsonl"
 }
 
 # Pi presents hidden custom messages to the model as separate user messages.
@@ -177,7 +190,7 @@ EOF
 
 # The last text must be the exact envelope. Earlier texts must have no envelope or marker.
 # Args: $1=skill, $2=JSON array of texts
-assert_single_overlay() {
+assert_single_extension() {
     local expected
     expected=$(expected_envelope "$1")
     run jq -r --arg expected "${expected}" '.[-1] == $expected' <<<"$2"
@@ -191,17 +204,22 @@ assert_single_overlay() {
 
 # Only the read from the top gets the envelope, never the offset-2 continuation.
 # Args: $1=variant, $2=skill
-assert_read_load_carries_overlay() {
+assert_read_load_carries_extension() {
     local result continuation texts
-    result=$(tool_result "$1-read-$2" read-skill)
-    continuation=$(tool_result "$1-read-$2" read-skill-continuation)
+    result=$(model_read_result "$1-read-$2" 1 read-skill)
+    continuation=$(model_read_result "$1-read-$2" 2 read-skill-continuation)
 
     run jq -r '.isError' <<<"${result}"
     assert_output "false"
     texts=$(jq -ec '.texts' <<<"${result}")
     run jq -r '.[0]' <<<"${texts}"
     assert_output --partial "name: $2"
-    assert_single_overlay "$2" "${texts}"
+    assert_single_extension "$2" "${texts}"
+
+    # The continuation request still includes the initial read in its history.
+    run jq -c 'map(.markers)' <<<"[${result},${continuation}]"
+    assert_success
+    assert_output '[1,1]'
 
     run jq -r '.isError' <<<"${continuation}"
     assert_output "false"
@@ -214,14 +232,14 @@ assert_read_load_carries_overlay() {
 
 # Check both the model-visible order and the custom message metadata pi omits from the model request.
 # Args: $1=variant, $2=skill
-assert_skill_command_carries_overlay() {
+assert_skill_command_carries_extension() {
     local texts expected
     texts=$(first_request_user_texts "$1-skill-$2")
     expected=$(expected_envelope "$2")
 
     run jq -r --arg skill "$2" '.[0] | startswith("<skill name=\"\($skill)\" ") and endswith("</skill>")' <<<"${texts}"
     assert_output "true"
-    assert_single_overlay "$2" "${texts}"
+    assert_single_extension "$2" "${texts}"
     run jq -r --arg expected "${expected}" '
         select(.type == "message_end" and .message.role == "custom")
         | .message | select(.customType == "software-writer-extension")
@@ -267,35 +285,35 @@ assert_pi_exits_cleanly() {
 }
 
 @test "git layout: a model read of writing-code/SKILL.md carries only its envelope once" {
-    assert_read_load_carries_overlay git writing-code
+    assert_read_load_carries_extension git writing-code
 }
 
 @test "git layout: a model read of writing-tests/SKILL.md carries only its envelope once" {
-    assert_read_load_carries_overlay git writing-tests
+    assert_read_load_carries_extension git writing-tests
 }
 
 @test "git layout: a model read of writing-docs/SKILL.md carries only its envelope once" {
-    assert_read_load_carries_overlay git writing-docs
+    assert_read_load_carries_extension git writing-docs
 }
 
 @test "git layout: a model read of sweeping-dead-code/SKILL.md carries only its envelope once" {
-    assert_read_load_carries_overlay git sweeping-dead-code
+    assert_read_load_carries_extension git sweeping-dead-code
 }
 
 @test "git layout: /skill:writing-code carries only its hidden envelope after expansion" {
-    assert_skill_command_carries_overlay git writing-code
+    assert_skill_command_carries_extension git writing-code
 }
 
 @test "git layout: /skill:writing-tests carries only its hidden envelope after expansion" {
-    assert_skill_command_carries_overlay git writing-tests
+    assert_skill_command_carries_extension git writing-tests
 }
 
 @test "git layout: /skill:writing-docs carries only its hidden envelope after expansion" {
-    assert_skill_command_carries_overlay git writing-docs
+    assert_skill_command_carries_extension git writing-docs
 }
 
 @test "git layout: /skill:sweeping-dead-code carries only its hidden envelope after expansion" {
-    assert_skill_command_carries_overlay git sweeping-dead-code
+    assert_skill_command_carries_extension git sweeping-dead-code
 }
 
 @test "git layout: pi exits 0 in every scenario" {
@@ -307,35 +325,35 @@ assert_pi_exits_cleanly() {
 }
 
 @test "npm layout: a model read of writing-code/SKILL.md carries only its envelope once" {
-    assert_read_load_carries_overlay npm writing-code
+    assert_read_load_carries_extension npm writing-code
 }
 
 @test "npm layout: a model read of writing-tests/SKILL.md carries only its envelope once" {
-    assert_read_load_carries_overlay npm writing-tests
+    assert_read_load_carries_extension npm writing-tests
 }
 
 @test "npm layout: a model read of writing-docs/SKILL.md carries only its envelope once" {
-    assert_read_load_carries_overlay npm writing-docs
+    assert_read_load_carries_extension npm writing-docs
 }
 
 @test "npm layout: a model read of sweeping-dead-code/SKILL.md carries only its envelope once" {
-    assert_read_load_carries_overlay npm sweeping-dead-code
+    assert_read_load_carries_extension npm sweeping-dead-code
 }
 
 @test "npm layout: /skill:writing-code carries only its hidden envelope after expansion" {
-    assert_skill_command_carries_overlay npm writing-code
+    assert_skill_command_carries_extension npm writing-code
 }
 
 @test "npm layout: /skill:writing-tests carries only its hidden envelope after expansion" {
-    assert_skill_command_carries_overlay npm writing-tests
+    assert_skill_command_carries_extension npm writing-tests
 }
 
 @test "npm layout: /skill:writing-docs carries only its hidden envelope after expansion" {
-    assert_skill_command_carries_overlay npm writing-docs
+    assert_skill_command_carries_extension npm writing-docs
 }
 
 @test "npm layout: /skill:sweeping-dead-code carries only its hidden envelope after expansion" {
-    assert_skill_command_carries_overlay npm sweeping-dead-code
+    assert_skill_command_carries_extension npm sweeping-dead-code
 }
 
 @test "npm layout: pi exits 0 in every scenario" {

@@ -22,7 +22,7 @@ One file per skill in the project, holding everything that skill's extension con
 .claude/extensions/software-writer/sweeping-dead-code.md
 ```
 
-Only sections with entries appear; a skill with nothing to add gets no file. The file's existence is the opt-in: delivery activates per skill exactly when its file exists.
+Only sections with entries appear; a skill with nothing to add gets no file. The file's existence is the opt-in: delivery activates per skill exactly when its file exists. On pi, a file that holds only whitespace delivers nothing.
 
 ```markdown
 ## Named-value assignments
@@ -40,7 +40,7 @@ Only sections with entries appear; a skill with nothing to add gets no file. The
 
 Sections appear in the order shown, workflow positions ordered by step number. Nothing else is a recognized section. Content outside these three shapes reaches the skill as unstructured prose and is not part of the contract.
 
-The `software-writer-extension-setup` plugin explores the codebase and writes these files. On Codex it also maintains the root `AGENTS.override.md` that exposes them. You can write the files by hand instead. Claude Code's hooks and the npm package's pi extension pick up hand-written files without further configuration.
+The `software-writer-extension-setup` plugin explores the codebase and writes these files. On Codex it also maintains the root `AGENTS.override.md` that exposes them. Write them by hand when the setup skill's exploration is not wanted. Claude Code's hooks and the npm package's pi extension pick up hand-written files without further configuration.
 
 ## Delivery
 

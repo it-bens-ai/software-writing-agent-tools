@@ -33,7 +33,7 @@ Without project-specific additions, the skills run on universal defaults: stack 
 
 **Triggers:** writing or editing a repository documentation surface — a README, an architecture document, a `CLAUDE.md`/`AGENTS.md` pointer file, or a registered project surface. Code comments, commit messages, and PR descriptions are out of scope.
 
-**Behavior:** applies fixed surface shapes, including the Handled / Refused / Not covered contract and the existence gate for pointer files. Each fact has one owner unless the project exempts a surface. The skill applies style rules while writing.
+**Behavior:** applies fixed surface shapes, including the Handled / Refused / Not covered contract and the existence gate for pointer files. Each fact has one owner unless the project exempts a surface; other surfaces point to it. The skill applies style rules while writing.
 
 Step 4 checks edited prose against `references/anti-slop-check.md` and skips pointer files. The agent runs the check in a fresh subagent if it can start one, inline otherwise. The final check covers ownership, cross-references, and agreement with the code.
 
@@ -49,7 +49,7 @@ Step 4 checks edited prose against `references/anti-slop-check.md` and skips poi
 
 Projects can add instructions at `Pre-Step-N` and `Post-Step-N` or override named values with project conventions. Extensions can cite project documentation that the skills read on demand. Without an extension, each skill uses its defaults.
 
-Extension files live at `.claude/extensions/software-writer/<skill>.md`. Claude Code uses the plugin's hooks to deliver them. On pi, the npm package's extension delivers the same files.
+Extension files live at `.claude/extensions/software-writer/<skill>.md`. On Claude Code, the plugin's own hooks deliver them wrapped in a structural envelope whenever the matching skill runs, so projects carry no delivery configuration. On pi, the npm package's extension delivers the same files.
 
 `EXTENSION.md` owns the contract: extension file layout, delivery, both mechanisms in detail, reference-like extensions, the recognized named values per skill, and worked examples for registering a code framework and extending the documentation surface map.
 
@@ -78,6 +78,7 @@ See `EXTENSION.md` §Delivery for the envelope format.
 - If you enter `/skill:<name>` while the agent is working, pi queues the command. That run gets no extension. Send the command when the agent is idle.
 - If you install the package with `pi install -l`, pi loads it only after you trust the project.
 - A user or project skill with the same name as one of the four skills takes precedence. That skill gets no extension.
+- If the path to the package's skill directory contains a double quote (`"`), `/skill:<name>` gets no extension, because the extension, like pi's own skill-block parser, cannot read that location. A read of the skill's `SKILL.md` still gets it.
 
 ## House Style
 
