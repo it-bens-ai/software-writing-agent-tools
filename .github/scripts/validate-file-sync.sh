@@ -2,9 +2,11 @@
 # Verify or refresh files that are kept identical across the repository.
 # ===================================================================
 # Reads .github/file-sync.manifest: one "<source> <copy>" pair per line,
-# paths relative to the repo root. Check mode reports drift; --fix copies
-# the source over every drifted or missing copy. A copy path that exists
-# but is not a regular file is reported in both modes and never removed.
+# paths relative to the repo root. Blank lines and lines whose first
+# non-blank character is "#" are skipped. Check mode reports drift; --fix
+# copies the source over every drifted or missing copy. A copy path that
+# exists but is not a regular file is reported in both modes and never
+# removed.
 #
 # Usage: validate-file-sync.sh [--fix] [--root DIR]
 # Exit:  0 in sync (or fixed), 1 drift, missing copy, or copy path that is
@@ -69,10 +71,13 @@ fi
 
 drift=0
 line_no=0
+skip_line_re='^[[:space:]]*(#|$)'
 
 while IFS= read -r line || [[ -n "$line" ]]; do
     line_no=$((line_no + 1))
-    if [[ -z "$line" || "$line" == \#* ]]; then
+    # A CRLF manifest would otherwise leave the CR in the copy path and create a file named with it.
+    line=${line%$'\r'}
+    if [[ "$line" =~ $skip_line_re ]]; then
         continue
     fi
 

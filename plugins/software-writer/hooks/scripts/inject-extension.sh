@@ -19,12 +19,17 @@ esac
 command -v jq >/dev/null || fail "jq is not on PATH; install jq to deliver software-writer extensions"
 
 INPUT=$(cat)
+# The field reads below assume exactly one JSON object; without this check an array, string,
+# number, or boolean stops them with jq's "Cannot index" error and no hook message.
+INPUT_SHAPE=$(printf '%s' "$INPUT" | jq -rs \
+    'if length != 1 then "holds \(length) JSON values" elif (.[0] | type) != "object" then "is not a JSON object: got \(.[0] | type)" else empty end') \
+    || INPUT_SHAPE="is not valid JSON"
+[[ -z "$INPUT_SHAPE" ]] || fail "stdin ${INPUT_SHAPE} (expected one hook event object)"
 SKILLS_RE='writing-code|writing-tests|writing-docs|sweeping-dead-code'
 
 if [[ "$MODE" == "post-tool-use" ]]; then
-    if ! FIELD=$(printf '%s' "$INPUT" | jq -r '.tool_input.skill // empty'); then
-        fail "stdin is not valid JSON"
-    fi
+    # `?` makes a non-object tool_input read as no skill instead of a jq error.
+    FIELD=$(printf '%s' "$INPUT" | jq -r '.tool_input.skill? // empty')
     if [[ "$FIELD" =~ ^software-writer:(${SKILLS_RE})$ ]]; then
         SKILL="${BASH_REMATCH[1]}"
     else
@@ -34,9 +39,7 @@ if [[ "$MODE" == "post-tool-use" ]]; then
     POSITION="after-skill-body"
     TIMING="You are about to execute that skill's workflow; apply this content through the mechanisms its body defines."
 else
-    if ! FIELD=$(printf '%s' "$INPUT" | jq -r '.prompt // empty'); then
-        fail "stdin is not valid JSON"
-    fi
+    FIELD=$(printf '%s' "$INPUT" | jq -r '.prompt // empty')
     # Matches a prompt that starts with the slash command, bare or followed by whitespace:
     # "/software-writer:writing-docs", "/software-writer:writing-code add the parser".
     if [[ "$FIELD" =~ ^/software-writer:(${SKILLS_RE})([[:space:]]|$) ]]; then

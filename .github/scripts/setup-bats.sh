@@ -23,26 +23,30 @@ fi
 
 mkdir -p "$BATS_DIR"
 
-echo "Cloning bats-core v${BATS_VERSION}..."
-git clone --depth 1 --branch "v${BATS_VERSION}" \
-    https://github.com/bats-core/bats-core.git \
-    "${BATS_DIR}/bats-core" 2>/dev/null
+# Clones bats-core/<repo> at tag v<version> into .bats/<repo>.
+# Globals:
+#   BATS_DIR
+# Arguments:
+#   Repository name under github.com/bats-core.
+#   Version without the leading v.
+# Outputs:
+#   A progress line on stdout; git's warnings and errors on stderr.
+clone_tag() {
+    echo "Cloning $1 v$2..."
+    git -c advice.detachedHead=false clone --quiet --depth 1 --branch "v$2" \
+        "https://github.com/bats-core/$1.git" \
+        "${BATS_DIR}/$1"
+}
 
-echo "Cloning bats-support v${BATS_SUPPORT_VERSION}..."
-git clone --depth 1 --branch "v${BATS_SUPPORT_VERSION}" \
-    https://github.com/bats-core/bats-support.git \
-    "${BATS_DIR}/bats-support" 2>/dev/null
-
-echo "Cloning bats-assert v${BATS_ASSERT_VERSION}..."
-git clone --depth 1 --branch "v${BATS_ASSERT_VERSION}" \
-    https://github.com/bats-core/bats-assert.git \
-    "${BATS_DIR}/bats-assert" 2>/dev/null
+clone_tag bats-core "$BATS_VERSION"
+clone_tag bats-support "$BATS_SUPPORT_VERSION"
+clone_tag bats-assert "$BATS_ASSERT_VERSION"
 
 echo ""
 echo "BATS installed successfully to ${BATS_DIR}/"
 echo ""
 echo "Run all tests with:"
-echo "  ${BATS_DIR}/bats-core/bin/bats plugin-tests/**/*.bats"
+echo "  ${BATS_DIR}/bats-core/bin/bats -r plugin-tests/"
 echo ""
 echo "Or run specific plugin tests:"
 echo "  ${BATS_DIR}/bats-core/bin/bats plugin-tests/software-writer/*.bats"

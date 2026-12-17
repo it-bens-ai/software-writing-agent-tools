@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The README follows the Purpose / Public API / Contracts / Quirks / Tests shape. The extension delivery failures and the known pi gaps moved into its Contracts section, and `EXTENSION.md` §Delivery points there. Of the READMEs, only the root README's Requirements states the pi and Node.js floors.
 
+### Fixed
+
+- The extension-delivery hook failed with "stdin is not valid JSON" for a top-level array, string, number, or boolean, such as `[]`. It now fails with "stdin is not a JSON object: got <type> (expected one hook event object)". Empty stdin, a top-level `null`, and several JSON objects were accepted before and now fail too. A `tool_input` that is an array, string, number, or boolean, which also failed with "stdin is not valid JSON", now counts as no skill invocation.
+
 ## [4.0.0] - 2026-12-17
 
 ### Added

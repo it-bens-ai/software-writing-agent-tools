@@ -36,6 +36,30 @@ setup() {
 }
 
 # bats test_tags=gating
+@test "post-tool-use: ignores a tool_input that is not an object" {
+    make_extension "writing-tests" "## Post-Step-2"
+    run bash -c 'printf "%s" "{\"tool_input\": []}" | bash "$1" post-tool-use 2>&1' _ "$SCRIPT"
+    assert_success
+    assert_output ""
+}
+
+# bats test_tags=gating
+@test "user-prompt: ignores input without prompt" {
+    make_extension "writing-code" "## Pre-Step-4"
+    run bash -c 'printf "%s" "{\"session_id\": \"abc\"}" | bash "$1" user-prompt' _ "$SCRIPT"
+    assert_success
+    assert_output ""
+}
+
+# bats test_tags=gating
+@test "self-gates silently when CLAUDE_PROJECT_DIR is set but empty" {
+    # Malformed stdin fails the hook unless the gate exits before reading it.
+    run bash -c 'printf "%s" "not json {" | CLAUDE_PROJECT_DIR= bash "$1" user-prompt 2>&1' _ "$SCRIPT"
+    assert_success
+    assert_output ""
+}
+
+# bats test_tags=gating
 @test "user-prompt: ignores prompt without software-writer slash command" {
     make_extension "writing-tests" "## Post-Step-2"
     run_user_prompt "please fix the tests"
@@ -313,6 +337,34 @@ Run the project's dead-code target only."
     run bash -c 'printf "%s" "not json {" | bash "$1" user-prompt 2>&1' _ "$SCRIPT"
     assert_failure
     assert_output --partial "inject-extension: stdin is not valid JSON"
+}
+
+# bats test_tags=failure
+@test "post-tool-use: fails naming the type when stdin JSON is an array" {
+    run bash -c 'printf "%s" "[]" | bash "$1" post-tool-use 2>&1' _ "$SCRIPT"
+    assert_failure 1
+    assert_output "inject-extension: stdin is not a JSON object: got array (expected one hook event object)"
+}
+
+# bats test_tags=failure
+@test "user-prompt: fails naming the type when stdin JSON is a string" {
+    run bash -c 'printf "%s" "\"x\"" | bash "$1" user-prompt 2>&1' _ "$SCRIPT"
+    assert_failure 1
+    assert_output "inject-extension: stdin is not a JSON object: got string (expected one hook event object)"
+}
+
+# bats test_tags=failure
+@test "user-prompt: fails naming the count when stdin holds two JSON objects" {
+    run bash -c 'printf "%s" "{\"prompt\":\"/software-writer:writing-code\"}{\"prompt\":\"x\"}" | bash "$1" user-prompt 2>&1' _ "$SCRIPT"
+    assert_failure 1
+    assert_output "inject-extension: stdin holds 2 JSON values (expected one hook event object)"
+}
+
+# bats test_tags=failure
+@test "post-tool-use: fails naming the count when stdin is empty" {
+    run bash -c 'printf "" | bash "$1" post-tool-use 2>&1' _ "$SCRIPT"
+    assert_failure 1
+    assert_output "inject-extension: stdin holds 0 JSON values (expected one hook event object)"
 }
 
 # bats test_tags=failure

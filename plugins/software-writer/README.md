@@ -101,10 +101,12 @@ Every `dead` and `test-only` row goes through a refutation before the report lis
 
 - pi builds the same `<project_extension>` envelope text as the Claude Code `PostToolUse` path.
 - The envelope text exists in `envelope()` in `pi/index.ts` and in `inject-extension.sh`. A change to it lands in both files, and `plugin-tests/software-writer/pi/index.test.ts` compares the two byte for byte.
+- Claude Code: a `tool_input` that is not an object counts as no skill invocation, and the script exits 0 without output.
 
-**Refused.** Delivery fails loudly when a prerequisite is missing or the extension path is broken.
+**Refused.** Delivery fails loudly when a prerequisite is missing, the hook input is not one JSON object, or the extension path is broken.
 
 - Claude Code without `jq` on the path: the script fails on every prompt and every skill invocation. Its error is "inject-extension: jq is not on PATH; install jq to deliver software-writer extensions".
+- Claude Code with hook input that is not one JSON object: the script fails with "inject-extension: stdin is not valid JSON", "stdin holds <n> JSON values", or "stdin is not a JSON object: got <type>", each followed by "(expected one hook event object)".
 - Claude Code: the script fails and names the path when it is a symlink that does not resolve, not a regular file, or not readable.
 - pi: when the path exists but isn't a readable regular file, pi warns you with the path and reason. The warning appears in pi's interface or, when pi runs without one, on stderr. The extension adds the warning to the read result and marks the result as an error. On `/skill:<name>`, the hidden message carries the warning instead of the envelope.
 

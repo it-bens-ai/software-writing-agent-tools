@@ -102,6 +102,33 @@ setup() {
     assert_output "DRIFT dest/a.md differs from src/a.md"
 }
 
+# bats test_tags=fix,manifest
+@test "--fix with a CRLF manifest writes the copy without a CR in its name" {
+    printf 'src/a.md dest/a.md\r\n' > "${FIXTURE_ROOT}/.github/file-sync.manifest"
+    rm "${FIXTURE_ROOT}/dest/a.md"
+    run "$SCRIPT" --fix --root "$FIXTURE_ROOT"
+    assert_success
+    assert_output "fixed dest/a.md"
+    run cmp "${FIXTURE_ROOT}/src/a.md" "${FIXTURE_ROOT}/dest/a.md"
+    assert_success
+}
+
+# bats test_tags=check,manifest
+@test "indented comment line in the manifest is skipped" {
+    printf '  # note\n\t# src/b.md dest/b.md\nsrc/a.md dest/a.md\n' > "${FIXTURE_ROOT}/.github/file-sync.manifest"
+    run "$SCRIPT" --root "$FIXTURE_ROOT"
+    assert_success
+    assert_output "ok dest/a.md"
+}
+
+# bats test_tags=check,manifest
+@test "whitespace-only line in the manifest is skipped" {
+    printf 'src/a.md dest/a.md\n \t \n' > "${FIXTURE_ROOT}/.github/file-sync.manifest"
+    run "$SCRIPT" --root "$FIXTURE_ROOT"
+    assert_success
+    assert_output "ok dest/a.md"
+}
+
 # bats test_tags=check,root
 @test "no --root inside a git repository: the repository root is used" {
     git -C "$FIXTURE_ROOT" init -q
