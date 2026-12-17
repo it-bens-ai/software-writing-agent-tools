@@ -79,54 +79,31 @@ function doesPathExist(file: string): boolean {
   }
 }
 
-function isDirectory(directory: string): boolean {
+// A broken path still exists, so it fails as the chosen directory instead of handing the skill a
+// lower root's file. A path that cannot be reached counts as absent, as in the hook.
+function doesExtensionDirectoryExist(candidate: string): boolean {
   try {
-    const stats = statSync(directory, { throwIfNoEntry: false });
-    if (stats === undefined) {
-      // A dangling symlink at the root, `extensions`, or the directory itself breaks the path.
-      const parts = [path.dirname(path.dirname(directory)), path.dirname(directory), directory];
-      const dangling = parts.find(
-        (part) =>
-          lstatSync(part, { throwIfNoEntry: false })?.isSymbolicLink() === true &&
-          statSync(part, { throwIfNoEntry: false }) === undefined,
-      );
-      if (dangling !== undefined) {
-        throw new Error(`${dangling} is a symbolic link whose target does not exist`);
-      }
-      return false;
-    }
-    if (!stats.isDirectory()) {
-      return false;
-    }
-    // An unsearchable directory would hide its files, so it counts as a lookup error, as in the hook.
-    accessSync(directory, constants.X_OK);
-    return true;
-  } catch (error) {
-    // A regular file named like a root blocks this candidate, not the search in parent directories.
-    if (hasErrorCode(error, "ENOTDIR")) {
-      return false;
-    }
-    throw new ExtensionFileError(directory, error);
+    return lstatSync(candidate, { throwIfNoEntry: false }) !== undefined;
+  } catch {
+    return false;
   }
 }
 
-// In root precedence order. A root that cannot be checked throws only before the first extension
-// directory is found; after it, the root cannot be chosen, so it is left out.
 function extensionDirectoriesIn(directory: string): string[] {
-  const found: string[] = [];
-  for (const root of EXTENSION_ROOTS) {
-    const candidate = path.join(directory, root, EXTENSION_SUBDIRECTORY);
-    try {
-      if (isDirectory(candidate)) {
-        found.push(candidate);
-      }
-    } catch (error) {
-      if (found.length === 0) {
-        throw error;
-      }
+  return EXTENSION_ROOTS.map((root) => path.join(directory, root, EXTENSION_SUBDIRECTORY)).filter((candidate) =>
+    doesExtensionDirectoryExist(candidate),
+  );
+}
+
+function assertSearchableDirectory(directory: string): void {
+  try {
+    if (!statSync(directory).isDirectory()) {
+      throw new Error("it is not a directory");
     }
+    accessSync(directory, constants.X_OK);
+  } catch (error) {
+    throw new ExtensionFileError(directory, new Error("it is not a searchable directory", { cause: error }));
   }
-  return found;
 }
 
 // The nearest directory with an extension directory wins; the search stops at the git root.
@@ -205,6 +182,7 @@ function loadExtensionFile(ctx: ExtensionContext, skill: Skill): string | undefi
       `software-writer: extension directories found at ${[directory, ...ignored].join(", ")}; using ${directory}. Remove the others.`,
     );
   }
+  assertSearchableDirectory(directory);
   const file = path.join(directory, `${skill}.md`);
   try {
     const content = readExtensionFile(file);

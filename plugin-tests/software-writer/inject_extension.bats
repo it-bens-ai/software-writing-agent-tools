@@ -372,18 +372,15 @@ Run the project's dead-code target only."
         '. == {systemMessage: $warning}'
 }
 
-# bats test_tags=roots
-@test "post-tool-use: a regular file at a root's extension directory path is not a root" {
+# bats test_tags=roots,failure
+@test "post-tool-use: fails when the extension directory path is a regular file" {
     mkdir -p "${CLAUDE_PROJECT_DIR}/.agents/extensions"
     : > "$(extension_dir .agents)"
-    make_extension "writing-code" "Rules from claude." ".claude"
+    # Executable, so only the directory check can reject it.
+    chmod 755 "$(extension_dir .agents)"
     run_post_tool_use "software-writer:writing-code"
-    assert_success
-
-    printf '%s' "$output" | jq -e 'has("systemMessage") | not'
-    local context
-    context=$(printf '%s' "$output" | jq -r '.hookSpecificOutput.additionalContext')
-    [[ "$context" == *$'<extension_content>\nRules from claude.\n</extension_content>'* ]] || false
+    assert_failure 1
+    assert_output "inject-extension: extension directory is not a searchable directory: $(extension_dir .agents)"
 }
 
 # bats test_tags=roots,failure
@@ -396,61 +393,67 @@ Run the project's dead-code target only."
 software-writer: extension directories found at $(extension_dir .agents), $(extension_dir .claude); using $(extension_dir .agents). Remove the others."
 }
 
-# bats test_tags=roots,failure
-@test "post-tool-use: fails when a higher root's extensions directory is not searchable" {
+# bats test_tags=roots
+@test "post-tool-use: searches past a root whose extensions directory is not searchable" {
     (( EUID != 0 )) || skip "root searches directories regardless of mode"
     mkdir -p "${CLAUDE_PROJECT_DIR}/.agents/extensions"
     make_extension "writing-code" "Rules from claude." ".claude"
     chmod 000 "${CLAUDE_PROJECT_DIR}/.agents/extensions"
-    run_post_tool_use "software-writer:writing-code"
-    assert_failure 1
-    assert_output "inject-extension: extension directory cannot be checked: directory is not searchable: ${CLAUDE_PROJECT_DIR}/.agents/extensions"
-}
-
-# bats test_tags=roots,failure
-@test "user-prompt: fails when a higher root is a symlink to a missing target" {
-    ln -s "${CLAUDE_PROJECT_DIR}/missing-root" "${CLAUDE_PROJECT_DIR}/.pi"
-    make_extension "writing-code" "Rules from claude." ".claude"
-    run_user_prompt "/software-writer:writing-code"
-    assert_failure 1
-    assert_output "inject-extension: extension directory cannot be checked: symlink that does not resolve to an existing path: ${CLAUDE_PROJECT_DIR}/.pi"
-}
-
-# bats test_tags=roots,failure
-@test "post-tool-use: fails when the chosen extension directory is not searchable" {
-    (( EUID != 0 )) || skip "root searches directories regardless of mode"
-    make_extension "writing-code" "Rules from agents."
-    chmod 000 "$(extension_dir)"
-    run_post_tool_use "software-writer:writing-code"
-    assert_failure 1
-    assert_output "inject-extension: extension directory cannot be checked: directory is not searchable: $(extension_dir)"
-}
-
-# bats test_tags=roots
-@test "post-tool-use: ignores a lower root that cannot be checked once a higher root is found" {
-    (( EUID != 0 )) || skip "root searches directories regardless of mode"
-    make_extension "writing-code" "Rules from agents."
-    mkdir -p "${CLAUDE_PROJECT_DIR}/.claude/extensions"
-    chmod 000 "${CLAUDE_PROJECT_DIR}/.claude/extensions"
     run_post_tool_use "software-writer:writing-code"
     assert_success
 
     printf '%s' "$output" | jq -e 'has("systemMessage") | not'
     local context
     context=$(printf '%s' "$output" | jq -r '.hookSpecificOutput.additionalContext')
-    [[ "$context" == *$'<extension_content>\nRules from agents.\n</extension_content>'* ]] || false
+    [[ "$context" == *$'<extension_content>\nRules from claude.\n</extension_content>'* ]] || false
 }
 
 # bats test_tags=roots
-@test "post-tool-use: leaves an unsearchable lower extension directory out of the warning" {
-    (( EUID != 0 )) || skip "root searches directories regardless of mode"
-    make_extension "writing-code" "Rules from agents."
-    mkdir -p "$(extension_dir .claude)"
-    chmod 000 "$(extension_dir .claude)"
+@test "user-prompt: searches past a root that is a symlink to a missing target" {
+    ln -s "missing-root" "${CLAUDE_PROJECT_DIR}/.pi"
+    make_extension "writing-code" "Rules from claude." ".claude"
+    run_user_prompt "/software-writer:writing-code"
+    assert_success
+
+    printf '%s' "$output" | jq -e 'has("systemMessage") | not'
+    local context
+    context=$(printf '%s' "$output" | jq -r '.hookSpecificOutput.additionalContext')
+    [[ "$context" == *$'<extension_content>\nRules from claude.\n</extension_content>'* ]] || false
+}
+
+# bats test_tags=roots
+@test "post-tool-use: searches past a root that is a symlink to a directory without an extension directory" {
+    mkdir -p "${CLAUDE_PROJECT_DIR}/shared"
+    ln -s "shared" "${CLAUDE_PROJECT_DIR}/.pi"
+    make_extension "writing-code" "Rules from claude." ".claude"
     run_post_tool_use "software-writer:writing-code"
     assert_success
 
     printf '%s' "$output" | jq -e 'has("systemMessage") | not'
+    local context
+    context=$(printf '%s' "$output" | jq -r '.hookSpecificOutput.additionalContext')
+    [[ "$context" == *$'<extension_content>\nRules from claude.\n</extension_content>'* ]] || false
+}
+
+# bats test_tags=roots,failure
+@test "post-tool-use: fails, naming every directory found, when the chosen extension directory is a symlink to a missing target" {
+    mkdir -p "${CLAUDE_PROJECT_DIR}/.agents/extensions"
+    ln -s "missing" "$(extension_dir .agents)"
+    make_extension "writing-code" "Rules from claude." ".claude"
+    run_post_tool_use "software-writer:writing-code"
+    assert_failure 1
+    assert_output "inject-extension: extension directory is not a searchable directory: $(extension_dir .agents)
+software-writer: extension directories found at $(extension_dir .agents), $(extension_dir .claude); using $(extension_dir .agents). Remove the others."
+}
+
+# bats test_tags=roots,failure
+@test "post-tool-use: fails when the chosen extension directory is not searchable" {
+    (( EUID != 0 )) || skip "root searches directories regardless of mode"
+    make_extension "writing-code" "Rules from agents."
+    chmod 600 "$(extension_dir)"
+    run_post_tool_use "software-writer:writing-code"
+    assert_failure 1
+    assert_output "inject-extension: extension directory is not a searchable directory: $(extension_dir)"
 }
 
 # bats test_tags=roots

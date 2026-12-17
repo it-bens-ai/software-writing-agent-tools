@@ -97,20 +97,25 @@ Every `dead` and `test-only` row goes through a refutation before the report lis
 
 ### Extension delivery
 
-**Handled.** Every host reads the skill's file from the project's extension directory, `<root>/extensions/software-writer/<skill>.md`, by the route `EXTENSION.md` §Delivery describes. `EXTENSION.md` §Extension Files says which root supplies the files. A change to that path, the root order, or the lookup updates, in the same change, every file in the repository that names `extensions/software-writer` or the root order.
+**Handled.** Every host reads the skill's file from the project's extension directory, `<root>/extensions/software-writer/<skill>.md`, by the route `EXTENSION.md` §Delivery describes. `EXTENSION.md` §Extension Files says which root supplies the files. A change to that path, the root order, or the lookup updates, in the same change, every file this search lists:
+
+```sh
+git grep -lE 'extensions.{1,6}software-writer|\.agents.{1,8}\.pi.{1,8}\.claude' -- ':!*CHANGELOG.md'
+```
 
 Delivery details:
 
 - pi builds the same `<project_extension>` envelope text as the Claude Code `PostToolUse` path.
 - The envelope text exists in `envelope()` in `pi/index.ts` and in `inject-extension.sh`. A change to it lands in both files, and `plugin-tests/software-writer/pi/index.test.ts` compares the two byte for byte.
 - Claude Code: a `tool_input` that is not an object counts as no skill invocation, and the script exits 0 without output.
-- Claude Code and pi: when more than one root has an extension directory, every invocation of the four skills warns with "software-writer: extension directories found at <directories>; using <directory>. Remove the others." Claude Code shows the warning as the hook's `systemMessage`, or on stderr after the error when the extension file cannot be read. pi shows it in its interface or, when pi runs without one, on stderr.
+- Claude Code and pi: a root whose `extensions/software-writer` path the host cannot reach, because `<root>` or `<root>/extensions` cannot be searched or is a symlink to a missing target, counts as having no extension directory. Nothing warns about it.
+- Claude Code and pi: when more than one root has an extension directory, every invocation of the four skills warns with "software-writer: extension directories found at <directories>; using <directory>. Remove the others." Claude Code shows the warning as the hook's `systemMessage`, or on stderr after the error when the extension directory or file cannot be read. pi shows it in its interface or, when pi runs without one, on stderr.
 
 **Refused.** Delivery fails loudly when a prerequisite is missing, the hook input is not one JSON object, or the extension path is broken.
 
 - Claude Code without `jq` on the path: the script fails on every prompt and every skill invocation. Its error is "inject-extension: jq is not on PATH; install jq to deliver software-writer extensions".
 - Claude Code with hook input that is not one JSON object: the script fails with "inject-extension: stdin is not valid JSON", "stdin holds <n> JSON values", or "stdin is not a JSON object: got <type>", each followed by "(expected one hook event object)".
-- Claude Code and pi: delivery fails when `<root>`, `<root>/extensions`, or the extension directory cannot be searched or is a symlink that does not resolve, unless a higher root already has an extension directory. Claude Code fails with "inject-extension: extension directory cannot be checked: <reason>: <path>". pi reports the error the way it reports an unreadable extension file. A lower root that cannot be checked is skipped and is not named in the warning.
+- Claude Code and pi: delivery fails when the chosen extension directory is not a searchable directory, for example a symlink to a missing target. Claude Code fails with "inject-extension: extension directory is not a searchable directory: <path>". pi reports it the way it reports an unreadable extension file.
 - Claude Code: the script fails and names the path when it is a symlink that does not resolve, not a regular file, or not readable.
 - pi: when the path exists but isn't a readable regular file, pi warns you with the path and reason. The warning appears in pi's interface or, when pi runs without one, on stderr. The extension adds the warning to the read result and marks the result as an error. On `/skill:<name>`, the hidden message carries the warning instead of the envelope.
 

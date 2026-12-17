@@ -608,19 +608,15 @@ for (const skill of SKILLS) {
     assert.deepEqual(result, { notifications: [], prompt: undefined, read: undefined });
   });
 
-  test(`a read of ${skill}/SKILL.md reports a lookup error when access to a root is denied`, { skip: isRoot }, async (t) => {
+  test(`both handlers ignore the ${skill} extension when its root's extensions directory cannot be searched`, { skip: isRoot }, async (t) => {
     const project = makeProject(t, skill, CONTENT);
-    const target = extensionDirectory(project);
-    const directory = path.dirname(target);
+    const directory = path.dirname(extensionDirectory(project));
     const event = await readEvent(project, { path: file });
-    const { ctx, notifications } = makeContext(project);
-    const text = `software-writer: the project extension ${target} could not be read: EACCES: permission denied, stat '${target}'`;
     chmodSync(directory, 0o000);
     try {
-      const result = await handler("tool_result")(event, ctx);
+      const result = await bothHandlers(project, skill, event);
 
-      assert.deepEqual(result, { ...expectedRead(event, text), isError: true });
-      assert.deepEqual(notifications, [{ level: "warning", message: text }]);
+      assert.deepEqual(result, { notifications: [], prompt: undefined, read: undefined });
     } finally {
       chmodSync(directory, 0o700);
     }
@@ -644,14 +640,6 @@ for (const skill of SKILLS) {
       label: `search past a regular file named ${root}`,
       text: envelope,
     })),
-    {
-      arrange: (cwd: string) => {
-        mkdirSync(path.dirname(extensionDirectory(cwd)), { recursive: true });
-        writeFileSync(extensionDirectory(cwd), "");
-      },
-      label: "search past a regular file at .agents/extensions/software-writer",
-      text: envelope,
-    },
     {
       arrange: (cwd: string) => { writeExtension(cwd, skill, "Closer rules"); },
       label: "prefer the closest extension file",
@@ -911,37 +899,71 @@ test("both handlers deliver from the chosen root when a lower root cannot be che
 });
 
 for (const { label, link } of [
-  { label: "the root", link: (project: string) => path.join(project, ".pi") },
-  { label: "its extensions directory", link: (project: string) => path.join(project, ".pi", "extensions") },
-  { label: "its extension directory", link: (project: string) => extensionDirectory(project, ".pi") },
+  { label: ".pi", link: (project: string) => path.join(project, ".pi") },
+  { label: ".pi/extensions", link: (project: string) => path.join(project, ".pi", "extensions") },
 ]) {
-  test(`a read reports a lookup error when ${label} of a higher root is a symlink to a missing target`, async (t) => {
+  test(`both handlers search past ${label} when it is a symlink to a missing target`, async (t) => {
     const skill = "writing-code";
     const project = makeProject(t, skill, undefined);
     writeExtension(project, skill, CONTENT, ".claude");
     const dangling = link(project);
-    const target = extensionDirectory(project, ".pi");
     mkdirSync(path.dirname(dangling), { recursive: true });
-    symlinkSync(path.join(project, "missing"), dangling);
+    symlinkSync("missing", dangling);
     const event = await readEvent(project, { path: skillFile(skill) });
-    const { ctx, notifications } = makeContext(project);
-    const text = `software-writer: the project extension ${target} could not be read: ${dangling} is a symbolic link whose target does not exist`;
+    const text = expectedEnvelope(skill, CONTENT);
 
-    const result = await handler("tool_result")(event, ctx);
+    const result = await bothHandlers(project, skill, event);
 
-    assert.deepEqual(result, { ...expectedRead(event, text), isError: true });
-    assert.deepEqual(notifications, [{ level: "warning", message: text }]);
+    assert.deepEqual(result, { notifications: [], prompt: hiddenMessage(text), read: expectedRead(event, text) });
   });
 }
 
-test("a read reports a lookup error when the chosen extension directory is not searchable", { skip: isRoot }, async (t) => {
+test("a read reports an error after the warning when the chosen extension directory is a symlink to a missing target", async (t) => {
+  const skill = "writing-code";
+  const project = makeProject(t, skill, undefined);
+  writeExtension(project, skill, CONTENT, ".claude");
+  const target = extensionDirectory(project, ".pi");
+  mkdirSync(path.dirname(target), { recursive: true });
+  symlinkSync("missing", target);
+  const event = await readEvent(project, { path: skillFile(skill) });
+  const { ctx, notifications } = makeContext(project);
+  const warning = rootsWarning(target, extensionDirectory(project, ".claude"));
+  const text = `software-writer: the project extension ${target} could not be read: it is not a searchable directory`;
+
+  const result = await handler("tool_result")(event, ctx);
+
+  assert.deepEqual(result, { ...expectedRead(event, text), isError: true });
+  assert.deepEqual(notifications, [
+    { level: "warning", message: warning },
+    { level: "warning", message: text },
+  ]);
+});
+
+test("a read reports an error when the extension directory path is a regular file", async (t) => {
+  const skill = "writing-code";
+  const project = makeProject(t, skill, undefined);
+  const target = extensionDirectory(project);
+  mkdirSync(path.dirname(target), { recursive: true });
+  // Executable, so only the directory check can reject it.
+  writeFileSync(target, "", { mode: 0o755 });
+  const event = await readEvent(project, { path: skillFile(skill) });
+  const { ctx, notifications } = makeContext(project);
+  const text = `software-writer: the project extension ${target} could not be read: it is not a searchable directory`;
+
+  const result = await handler("tool_result")(event, ctx);
+
+  assert.deepEqual(result, { ...expectedRead(event, text), isError: true });
+  assert.deepEqual(notifications, [{ level: "warning", message: text }]);
+});
+
+test("a read reports an error when the chosen extension directory is not searchable", { skip: isRoot }, async (t) => {
   const skill = "writing-code";
   const project = makeProject(t, skill, CONTENT);
   const target = extensionDirectory(project);
   const event = await readEvent(project, { path: skillFile(skill) });
   const { ctx, notifications } = makeContext(project);
-  const text = `software-writer: the project extension ${target} could not be read: EACCES: permission denied, access '${target}'`;
-  chmodSync(target, 0o000);
+  const text = `software-writer: the project extension ${target} could not be read: it is not a searchable directory`;
+  chmodSync(target, 0o600);
   try {
     const result = await handler("tool_result")(event, ctx);
 
@@ -952,29 +974,11 @@ test("a read reports a lookup error when the chosen extension directory is not s
   }
 });
 
-test("both handlers leave an unsearchable lower extension directory out of the warning", { skip: isRoot }, async (t) => {
-  const skill = "writing-code";
-  const project = makeProject(t, skill, CONTENT);
-  const blocked = extensionDirectory(project, ".claude");
-  mkdirSync(blocked, { recursive: true });
-  const event = await readEvent(project, { path: skillFile(skill) });
-  const text = expectedEnvelope(skill, CONTENT);
-  chmodSync(blocked, 0o000);
-  try {
-    const result = await bothHandlers(project, skill, event);
-
-    assert.deepEqual(result, { notifications: [], prompt: hiddenMessage(text), read: expectedRead(event, text) });
-  } finally {
-    chmodSync(blocked, 0o700);
-  }
-});
-
 test("both handlers search past a higher root that is a symlink to a directory without an extension directory", async (t) => {
   const skill = "writing-code";
   const project = makeProject(t, skill, undefined);
-  const shared = path.join(project, "shared");
-  mkdirSync(shared);
-  symlinkSync(shared, path.join(project, ".pi"));
+  mkdirSync(path.join(project, "shared"));
+  symlinkSync("shared", path.join(project, ".pi"));
   writeExtension(project, skill, CONTENT, ".claude");
   const event = await readEvent(project, { path: skillFile(skill) });
   const text = expectedEnvelope(skill, CONTENT);

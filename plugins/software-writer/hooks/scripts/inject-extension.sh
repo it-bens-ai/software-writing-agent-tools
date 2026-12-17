@@ -56,32 +56,13 @@ else
     TIMING="The skill body has not been loaded yet — do not act on anything below now."
 fi
 
-# Prints why the path cannot be checked, or nothing when it can. `-d` alone reads an
-# unsearchable or dangling path as absent, which would hand the skill a lower root's file.
-lookup_error() {
-    local path="$1" part
-    for part in "${path%/extensions/software-writer}" "${path%/software-writer}" "$path"; do
-        if [[ -L "$part" && ! -e "$part" ]]; then
-            printf 'symlink that does not resolve to an existing path: %s' "$part"
-            return
-        fi
-        if [[ -d "$part" && ! -x "$part" ]]; then
-            printf 'directory is not searchable: %s' "$part"
-            return
-        fi
-    done
-}
-
-# Extension roots in precedence order. The first root that holds extensions/software-writer/
-# serves every skill, so one project's extension files never mix roots. A root that cannot be
-# checked fails only before that root is found; after it, the root cannot win.
+# Extension roots in precedence order. The first root whose extensions/software-writer exists
+# serves every skill, so one project's extension files never mix roots. A broken path still
+# counts (-L), so it fails below instead of handing the skill a lower root's file.
 FOUND=()
 for root in .agents .pi .claude; do
     CANDIDATE="${CLAUDE_PROJECT_DIR}/${root}/extensions/software-writer"
-    ERROR=$(lookup_error "$CANDIDATE")
-    if [[ -n "$ERROR" ]]; then
-        [[ ${#FOUND[@]} -gt 0 ]] || fail "extension directory cannot be checked: ${ERROR}"
-    elif [[ -d "$CANDIDATE" ]]; then
+    if [[ -e "$CANDIDATE" || -L "$CANDIDATE" ]]; then
         FOUND+=("$CANDIDATE")
     fi
 done
@@ -91,6 +72,8 @@ if [[ ${#FOUND[@]} -gt 1 ]]; then
     printf -v JOINED '%s, ' "${FOUND[@]}"
     WARNING="software-writer: extension directories found at ${JOINED%, }; using ${FOUND[0]}. Remove the others."
 fi
+
+[[ -d "${FOUND[0]}" && -x "${FOUND[0]}" ]] || fail "extension directory is not a searchable directory: ${FOUND[0]}"
 
 finish_without_extension() {
     [[ -z "$WARNING" ]] || jq -n --arg warning "$WARNING" '{systemMessage: $warning}'
