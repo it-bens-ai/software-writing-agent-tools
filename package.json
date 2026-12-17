@@ -1,0 +1,50 @@
+{
+  "name": "@it-bens-ai/software-writing-agent-tools",
+  "version": "4.0.0",
+  "description": "Skills for pi that write code, tests and documentation and sweep a scope for dead code (writing-code, writing-tests, writing-docs, sweeping-dead-code), a pi extension that delivers each project's extension files to them, and the skill that sets up a project's extension files.",
+  "type": "module",
+  "license": "MIT",
+  "author": { "name": "Martin Bens", "email": "martin.bens@it-bens.de" },
+  "homepage": "https://github.com/it-bens-ai/software-writing-agent-tools#readme",
+  "repository": { "type": "git", "url": "git+https://github.com/it-bens-ai/software-writing-agent-tools.git" },
+  "bugs": "https://github.com/it-bens-ai/software-writing-agent-tools/issues",
+  "keywords": ["pi-package", "code-quality", "testing", "documentation", "dead-code", "skill"],
+  "pi": {
+    "skills": ["./plugins/software-writer/skills", "./plugins/software-writer-extension-setup/skills"],
+    "extensions": ["./plugins/software-writer/pi/index.ts"]
+  },
+  "files": [
+    "plugins/software-writer/skills/",
+    "plugins/software-writer/pi/",
+    "plugins/software-writer/EXTENSION.md",
+    "plugins/software-writer/README.md",
+    "plugins/software-writer/CHANGELOG.md",
+    "plugins/software-writer-extension-setup/skills/",
+    "plugins/software-writer-extension-setup/README.md",
+    "plugins/software-writer-extension-setup/CHANGELOG.md",
+    "!**/*.log"
+  ],
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "lint": "eslint . --max-warnings 0",
+    "test": "node --test \"plugin-tests/software-writer/pi/*.test.ts\""
+  },
+  "engines": { "node": ">=22.19.0" },
+  "publishConfig": { "access": "public" },
+  "peerDependencies": { "@earendil-works/pi-coding-agent": "*" },
+  "devDependencies": {
+    "@earendil-works/pi-ai": "1.10.0",
+    "@earendil-works/pi-coding-agent": "1.10.0",
+    "@eslint/js": "10.0.1",
+    "@types/node": "26.6.11",
+    "eslint": "10.16.0",
+    "eslint-plugin-n": "18.6.0",
+    "eslint-plugin-perfectionist": "5.14.0",
+    "eslint-plugin-promise": "7.3.0",
+    "eslint-plugin-regexp": "3.3.3",
+    "eslint-plugin-sonarjs": "4.2.3",
+    "eslint-plugin-unicorn": "80.0.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0"
+  }
+}

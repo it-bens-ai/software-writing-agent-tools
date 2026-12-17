@@ -1,0 +1,65 @@
+name: Extension delivery issue
+description: Report a project extension file that does not reach a software-writer skill.
+title: "[HOOK] "
+labels: [hook]
+body:
+  - type: dropdown
+    id: host
+    attributes:
+      label: Host
+      options: [Claude Code, Codex, Pi]
+    validations:
+      required: true
+  - type: dropdown
+    id: skill
+    attributes:
+      label: Skill
+      options: [writing-code, writing-tests, writing-docs, sweeping-dead-code]
+    validations:
+      required: true
+  - type: dropdown
+    id: delivery
+    attributes:
+      label: Delivery path
+      options:
+        - Claude Code PostToolUse (Skill tool)
+        - Claude Code UserPromptSubmit (slash command)
+        - Codex AGENTS.override.md
+        - Pi extension, skill loaded by the model
+        - Pi extension, /skill:<name>
+    validations:
+      required: true
+  - type: textarea
+    id: extension
+    attributes:
+      label: Extension file content
+      description: The content of .claude/extensions/software-writer/<skill>.md. Remove private content before posting.
+      render: markdown
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior, warnings, and errors
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Plugin version
+  - type: input
+    id: os
+    attributes:
+      label: Operating system

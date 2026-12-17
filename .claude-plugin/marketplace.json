@@ -1,0 +1,24 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "software-writing-agent-tools",
+  "owner": {
+    "name": "Martin Bens",
+    "email": "martin.bens@it-bens.de"
+  },
+  "metadata": {
+    "description": "Skills for writing code, tests and documentation and for sweeping dead code, plus their project-extension setup, for AI coding agents",
+    "pluginRoot": "./plugins"
+  },
+  "plugins": [
+    {
+      "name": "software-writer",
+      "source": "./plugins/software-writer",
+      "category": "development"
+    },
+    {
+      "name": "software-writer-extension-setup",
+      "source": "./plugins/software-writer-extension-setup",
+      "category": "development"
+    }
+  ]
+}

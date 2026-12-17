@@ -1,0 +1,32 @@
+{
+  "name": "software-writing-agent-tools",
+  "interface": {
+    "displayName": "Software Writing Agent Tools"
+  },
+  "plugins": [
+    {
+      "name": "software-writer",
+      "source": {
+        "source": "local",
+        "path": "./plugins/software-writer"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Development"
+    },
+    {
+      "name": "software-writer-extension-setup",
+      "source": {
+        "source": "local",
+        "path": "./plugins/software-writer-extension-setup"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Development"
+    }
+  ]
+}
