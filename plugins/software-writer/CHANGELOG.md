@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The README follows the Purpose / Public API / Contracts / Quirks / Tests shape. The extension delivery failures and the known pi gaps moved into its Contracts section, and `EXTENSION.md` §Delivery points there. Of the READMEs, only the root README's Requirements states the pi and Node.js floors.
+
 ## [4.0.0] - 2026-12-17
 
 ### Added

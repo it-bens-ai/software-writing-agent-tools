@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The README follows the Purpose / Public API / Contracts / Quirks / Tests shape and gains a Tests section. It points to the root README for the install commands, the invocation per host, and the pi floor.
+
 ## [4.0.0] - 2026-12-17
 
 ### Added

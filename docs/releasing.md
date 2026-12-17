@@ -1,6 +1,6 @@
 # Releasing
 
-Both plugins and the npm package share one release version. Run the checks in [Development](development.md#testing) before pushing a `v<version>` tag. Claude Code and Codex users install from the repository. See [Install](../README.md#install).
+Both plugins and the npm package share one release version. Run the checks in [Development](development.md#testing) before pushing a `v<version>` tag. Claude Code and Codex users install from the repository, as [Install](../README.md#install) shows.
 
 ## Version bumps
 
@@ -15,9 +15,9 @@ Set the release version in these files:
 - `version:` in `plugins/software-writer/skills/writing-docs/SKILL.md`
 - `version:` in `plugins/software-writer/skills/writing-tests/SKILL.md`
 
-Add a matching entry to `plugins/software-writer/CHANGELOG.md` and `plugins/software-writer-extension-setup/CHANGELOG.md`. A Codex manifest may carry a `+codex.<timestamp>` build suffix. The part before `+` must equal the release version.
+In the same change, add a matching entry to `plugins/software-writer/CHANGELOG.md` and `plugins/software-writer-extension-setup/CHANGELOG.md`. A Codex manifest may carry a `+codex.<timestamp>` build suffix, and the part before `+` must equal the release version.
 
-`.github/scripts/check-versions.sh` compares the four plugin manifests and five skill versions with `package.json`. It names the file and exits 1 for a missing or empty version. CI runs it without an argument. The publish workflow passes the tag to check it against the package version too.
+`.github/scripts/check-versions.sh` compares the `package.json` version with every plugin manifest and skill version. It reads both host manifests of each plugin under `plugins/*/` and every `plugins/*/skills/*/SKILL.md`. It names the file and exits 1 for a missing or empty version. CI runs it without an argument, and the publish workflow passes the tag to check it against the package version too.
 
 ## Pre-release checklist
 
