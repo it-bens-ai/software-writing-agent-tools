@@ -20,7 +20,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The plugin moved from `it-bens/ai-tools` to `it-bens-ai/software-writing-agent-tools`. Install it from the `software-writing-agent-tools` marketplace.
 - The plugin now shares one version with `software-writer-extension-setup`, starting at 4.0.0.
 - Step 4 of `writing-docs` runs the anti-slop check in a fresh subagent when the host offers a tool that starts one. Otherwise, it applies the check inline.
 

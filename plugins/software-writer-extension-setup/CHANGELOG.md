@@ -19,7 +19,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The plugin moved from `it-bens/ai-tools` to `it-bens-ai/software-writing-agent-tools`. Install it from the `software-writing-agent-tools` marketplace.
 - The plugin now shares one version with `software-writer`, starting at 4.0.0.
 - On Claude Code, the `software-writer` dependency now requires version 4.0.0 or later.
 - The exploration step and the refinement questions no longer name a specific tool.
