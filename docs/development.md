@@ -100,11 +100,13 @@ CI in `.github/workflows/ci.yml` runs on pushes to `main` and on pull requests. 
 
 Documentation-only changes outside those paths do not trigger CI.
 
-The `bash` job runs `npm ci` on Ubuntu with Node.js 26. The `oldest` matrix entry then installs pi and `pi-ai` at 1.5.1 and verifies both installed versions. The `latest` entry keeps the versions pinned in `package.json`.
+The `bash` job runs the checks in this workflow that do not depend on pi, once, on Ubuntu. It installs `jq` and runs the version check and ShellCheck 0.12.0. It then runs every BATS suite except the pi end-to-end tests, selected with `--filter-tags '!pi-e2e'`.
+
+The `pi` job runs `npm ci` on Ubuntu with Node.js 26. The `oldest` matrix entry then installs pi and `pi-ai` at 1.5.1 and verifies both installed versions. The `latest` entry keeps the versions pinned in `package.json`. Both entries install `jq` and run the type-check, lint, and Node tests. They run the pi end-to-end tests, selected with `--filter-tags pi-e2e`, against their own pi version.
 
 When raising the minimum pi version, update `pi-version` in `ci.yml`, the root [Requirements](../README.md#requirements), and the version check in the setup skill's `SKILL.md`.
 
-Both entries install `jq` and run the version check, type-check, lint, and Node tests. They run ShellCheck 0.12.0 and install BATS core 1.14.0 with bats-assert 2.2.4 and the action's default bats-support. `.github/scripts/setup-bats.sh` pins bats-support 0.3.0 for local runs. Each entry runs every BATS suite, including the pi end-to-end tests, against its own pi version.
+The `bash` and `pi` jobs install BATS core 1.14.0 with bats-assert 2.2.4 and the action's default bats-support. `.github/scripts/setup-bats.sh` pins bats-support 0.3.0 for local runs.
 
 The `node-floor` job runs `npm ci`, the type-check, and the Node tests on Node.js 22.19.0, the lowest release `engines.node` in `package.json` allows. It fails when `engines.node` is not `>=` that release. A rule in `renovate.json` keeps Renovate from raising it. To raise the floor, edit the job's `node` value, `engines.node`, that rule's `matchCurrentValue`, and the root [Requirements](../README.md#requirements).
 
