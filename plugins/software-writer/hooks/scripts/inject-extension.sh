@@ -13,23 +13,23 @@ case "$MODE" in
 esac
 
 # CLAUDE_PROJECT_DIR marks the Claude Code delivery path. Absent means another
-# host (e.g. Codex, which delivers extensions via a committed AGENTS.override.md)
-# is running this hook; self-gate silently rather than failing the turn.
+# host is running this hook; self-gate silently rather than failing the turn.
 [[ -n "${CLAUDE_PROJECT_DIR:-}" ]] || exit 0
 
 command -v jq >/dev/null || fail "jq is not on PATH; install jq to deliver software-writer extensions"
 
 INPUT=$(cat)
+SKILLS_RE='writing-code|writing-tests|writing-docs|sweeping-dead-code'
 
 if [[ "$MODE" == "post-tool-use" ]]; then
     if ! FIELD=$(printf '%s' "$INPUT" | jq -r '.tool_input.skill // empty'); then
         fail "stdin is not valid JSON"
     fi
-    case "$FIELD" in
-        software-writer:writing-code|software-writer:writing-tests|software-writer:writing-docs|software-writer:sweeping-dead-code)
-            SKILL="${FIELD#software-writer:}" ;;
-        *) exit 0 ;;
-    esac
+    if [[ "$FIELD" =~ ^software-writer:(${SKILLS_RE})$ ]]; then
+        SKILL="${BASH_REMATCH[1]}"
+    else
+        exit 0
+    fi
     EVENT="PostToolUse"
     POSITION="after-skill-body"
     TIMING="You are about to execute that skill's workflow; apply this content through the mechanisms its body defines."
@@ -37,7 +37,9 @@ else
     if ! FIELD=$(printf '%s' "$INPUT" | jq -r '.prompt // empty'); then
         fail "stdin is not valid JSON"
     fi
-    if [[ "$FIELD" =~ ^/software-writer:(writing-code|writing-tests|writing-docs|sweeping-dead-code)([[:space:]]|$) ]]; then
+    # Matches a prompt that starts with the slash command, bare or followed by whitespace:
+    # "/software-writer:writing-docs", "/software-writer:writing-code add the parser".
+    if [[ "$FIELD" =~ ^/software-writer:(${SKILLS_RE})([[:space:]]|$) ]]; then
         SKILL="${BASH_REMATCH[1]}"
     else
         exit 0

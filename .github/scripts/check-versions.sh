@@ -12,8 +12,16 @@ fi
 
 # Reads one manifest's version string. `jq -e` fails on a missing field, which
 # it would otherwise print as `null`; an empty string still passes that test, so
-# it is refused here too. Either failure names the file and exits.
-# Args: $1=manifest path relative to the repository root, $2=jq path to the field
+# it is refused here too.
+# Globals:
+#   repo_root
+# Arguments:
+#   Manifest path relative to the repository root.
+#   jq path to the version field.
+# Outputs:
+#   Writes the version to stdout, or an error naming the file to stderr.
+# Returns:
+#   Exits 1 when the field is missing or empty.
 manifest_version() {
     local file="$1" query="$2" version
     if ! version=$(jq -er "${query}" "${repo_root}/${file}"); then
@@ -27,9 +35,15 @@ manifest_version() {
     printf '%s\n' "${version}"
 }
 
-# Reads the `version:` line of a SKILL.md's leading frontmatter block. A file
-# without one is refused, naming the file.
-# Args: $1=SKILL.md path relative to the repository root
+# Reads the `version:` line of a SKILL.md's leading frontmatter block.
+# Globals:
+#   repo_root
+# Arguments:
+#   SKILL.md path relative to the repository root.
+# Outputs:
+#   Writes the version to stdout, or an error naming the file to stderr.
+# Returns:
+#   Exits 1 when the frontmatter has no version line.
 skill_version() {
     local file="$1" version
     version=$(awk 'NR == 1 && $0 != "---" { exit } NR > 1 && $0 == "---" { exit } NR > 1 && /^version: / { sub(/^version: /, ""); print; exit }' \
@@ -43,10 +57,24 @@ skill_version() {
 
 package_version=$(manifest_version package.json '.version')
 
+shopt -s nullglob
+plugin_dirs=("${repo_root}"/plugins/*/)
+skill_files=("${repo_root}"/plugins/*/skills/*/SKILL.md)
+shopt -u nullglob
+if [[ ${#plugin_dirs[@]} -eq 0 ]]; then
+    printf 'Version check: no plugin directory matches %s/plugins/*/\n' "${repo_root}" >&2
+    exit 1
+fi
+if [[ ${#skill_files[@]} -eq 0 ]]; then
+    printf 'Version check: no SKILL.md matches %s/plugins/*/skills/*/SKILL.md\n' "${repo_root}" >&2
+    exit 1
+fi
+
 entries=()
-for plugin in software-writer software-writer-extension-setup; do
-    claude_manifest="plugins/${plugin}/.claude-plugin/plugin.json"
-    codex_manifest="plugins/${plugin}/.codex-plugin/plugin.json"
+for plugin_dir in "${plugin_dirs[@]}"; do
+    plugin_dir="${plugin_dir#"${repo_root}/"}"
+    claude_manifest="${plugin_dir}.claude-plugin/plugin.json"
+    codex_manifest="${plugin_dir}.codex-plugin/plugin.json"
     codex_version=$(manifest_version "${codex_manifest}" '.version')
     # Codex may append a `+codex.<timestamp>` build suffix; the release version precedes it.
     entries+=(
@@ -54,11 +82,8 @@ for plugin in software-writer software-writer-extension-setup; do
         "${codex_manifest}=${codex_version%%+*}"
     )
 done
-for skill in plugins/software-writer/skills/writing-code/SKILL.md \
-    plugins/software-writer/skills/writing-tests/SKILL.md \
-    plugins/software-writer/skills/writing-docs/SKILL.md \
-    plugins/software-writer/skills/sweeping-dead-code/SKILL.md \
-    plugins/software-writer-extension-setup/skills/setting-up-software-writer-extension/SKILL.md; do
+for skill in "${skill_files[@]}"; do
+    skill="${skill#"${repo_root}/"}"
     entries+=("${skill}=$(skill_version "${skill}")")
 done
 
